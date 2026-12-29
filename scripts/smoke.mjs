@@ -51,12 +51,31 @@ await page.tap('canvas');
 await new Promise((r) => setTimeout(r, 600));
 const errorsAfterTap = errors.length;
 
+// Regression desync (bug « tuile bleue = pierre ») : apres chaque clear/slam stabilise,
+// chaque image doit correspondre a la grille (compte + texture + position).
+await new Promise((r) => setTimeout(r, 400));
+const syncIssues = [];
+let clears = 0;
+for (let i = 0; i < 6; i++) {
+  const did = await page.evaluate(() => Boolean(window.__scene && window.__scene.tapRandomGroup()));
+  if (did) clears++;
+  await new Promise((r) => setTimeout(r, 450)); // stabilise : fondu 140 ms + chute 200 ms + marge
+  const issues = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
+  if (issues.length) syncIssues.push('clear ' + i + ': ' + issues.join(', '));
+}
+await page.evaluate(() => window.__scene && window.__scene.forceWave());
+await new Promise((r) => setTimeout(r, 900)); // animation du slam
+const waveIssues = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
+if (waveIssues.length) syncIssues.push('vague: ' + waveIssues.join(', '));
+
 await page.screenshot({ path: 'smoke.png' });
 await browser.close();
 server.close();
 
 console.log('erreurs runtime:', errors.length ? '\n  ' + errors.join('\n  ') : 'aucune');
 console.log('erreurs apres tap:', errorsAfterTap ? 'OUI (' + errorsAfterTap + ')' : 'non');
-const ok = canvas.w === 720 && canvas.h === 1280 && errors.length === 0;
+console.log('clears simules:', clears + '/6');
+console.log('desync (image = grille):', syncIssues.length ? 'PROBLEMES: ' + syncIssues.join(' | ') : 'OK');
+const ok = canvas.w === 720 && canvas.h === 1280 && errors.length === 0 && syncIssues.length === 0;
 console.log(ok ? 'RESULTAT: OK' : 'RESULTAT: ECHEC');
 process.exit(ok ? 0 : 1);

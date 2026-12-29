@@ -3,7 +3,7 @@ import { SCENES } from './scenes';
 import { fadeTo } from './transitions';
 import { FONT_FAMILY } from './font';
 import { PALETTE, OUTLINE, TEXT, TEXT_DIM, css } from './palette';
-import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, slamRowsForLevel, countClearable, hasMoves, shuffleGrid, RUSH_THRESHOLD, BOARD_CLEAR_BONUS, xpForClear, xpNeeded, scoreForClear, freshMods, freshOwned, applyUpgrade, draft, UPGRADES, type Grid, type Cell, type TapResult, type Mods, type UpgradeId } from './logic';
+import { COLS, ROWS, WAVE_SECONDS, newGrid, findGroup, MIN_GROUP, resolveTap, slamRow, slamRowsForLevel, countClearable, hasMoves, shuffleGrid, RUSH_THRESHOLD, BOARD_CLEAR_BONUS, xpForClear, xpNeeded, scoreForClear, freshMods, freshOwned, applyUpgrade, draft, UPGRADES, type Grid, type Cell, type TapResult, type Mods, type UpgradeId } from './logic';
 import { TILE, BOARD_X, BOARD_Y, cellPos, tileKey, loadTextures } from './board';
 
 type TileImg = Phaser.GameObjects.Image;
@@ -77,6 +77,9 @@ export class GameScene extends Phaser.Scene {
     this.powerBar = [];
     this.hint = null;
     this.waveTime = this.waveDuration();
+
+    // [test] Hook de régression smoke : expose la scène (checkSync/tapRandomGroup). Inoffensif en prod.
+    (window as unknown as { __scene?: GameScene }).__scene = this;
 
     // Panneau de fond derrière les tuiles.
     const cx = BOARD_X + (COLS * TILE) / 2;
@@ -177,7 +180,11 @@ export class GameScene extends Phaser.Scene {
     const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
     const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
     if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
+    this.resolveAt(x, y);
+  }
 
+  /** Résout un tap en (x,y) : clear (ou wobble) + visuals + score. Extrait de onTap pour être pilotable par les tests. */
+  private resolveAt(x: number, y: number): void {
     const res = resolveTap(this.grid, x, y, this.mods);
     if (!res) {
       this.wobbleTile(x, y); // tap invalide : la tuile tremble au lieu du silence
@@ -195,6 +202,43 @@ export class GameScene extends Phaser.Scene {
     this.paintVisual(res.painted);
     this.maybeRush();
     this.ensureMoves();
+  }
+
+  /** [test] Vide un groupe valide au hasard (simule un tap). Renvoie true si un clear a eu lieu. */
+  tapRandomGroup(): boolean {
+    if (this.locked || this.dead || this.draftOpen) return false;
+    const candidates: Array<[number, number]> = [];
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const c = this.grid[y][x];
+        if (c && c.kind === 'tile' && findGroup(this.grid, x, y).length >= MIN_GROUP) candidates.push([x, y]);
+      }
+    }
+    if (candidates.length === 0) return false;
+    const [x, y] = candidates[Math.floor(Math.random() * candidates.length)];
+    this.resolveAt(x, y);
+    return true;
+  }
+
+  /** [test] Force une vague immédiate (slam) pour tester la sync après slam. */
+  forceWave(): void {
+    this.waveTime = 0;
+  }
+
+  /** [test] Verifie image ≡ grille (régression désync). Renvoie la liste des problèmes (vide = sync). */
+  checkSync(): string[] {
+    const issues: string[] = [];
+    let gridCount = 0;
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (this.grid[y][x]) gridCount++;
+    if (this.tiles.length !== gridCount) issues.push(`count ${this.tiles.length}≠${gridCount}`);
+    for (const t of this.tiles) {
+      const gx = t.getData('gx') as number;
+      const gy = t.getData('gy') as number;
+      const cell = this.grid[gy] ? this.grid[gy][gx] : undefined;
+      if (!cell) { issues.push(`orphan(${gx},${gy})`); continue; }
+      if (t.texture.key !== tileKey(cell)) issues.push(`tex(${gx},${gy}):${t.texture.key}≠${tileKey(cell)}`);
+    }
+    return issues;
   }
 
   private clearVisual(removed: Array<[number, number]>): void {
