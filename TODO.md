@@ -151,41 +151,41 @@
 
 ---
 
-## Point 5 — Draft roguelite (10 pouvoirs) ⬜
+## Point 5 — Draft roguelite (10 pouvoirs) ✅
 
 **But :** level up → pause (timer gelé) → choix 1 carte sur 3 → pouvoir appliqué → reprise avec grace.
 
 **Fichiers :** `logic.ts`, `logic.test.ts`, `game.ts`.
 
 **Logique pure :**
-- [ ] Interface `Mods` + `freshMods(): Mods` — champs : `waveBonus, bombRadius, paintRadius, comboBonus, xpMult (déf. 1), scoreMult (déf. 1), cross, shields, goldChance, dynamite`.
-- [ ] Type `UpgradeId` + `UPGRADES: readonly UpgradeDef[]` — les 10 pouvoirs `{ id, name, desc, max }` (Stretch ×3, Bomb ×2, Paint ×2, Combo ×3, Study ×3, Treasure ×3, Cross ×1, Shield ×3, Gold ×2, Dynamite ×2).
-- [ ] `applyUpgrade(mods, id): void` — incrémente le bon champ (stretch→waveBonus+2, bomb→bombRadius+1, combo→comboBonus+1.5, study→xpMult+0.5, treasure→scoreMult+0.5, cross→cross=1, shield→shields+1, gold→goldChance+0.1, paint→paintRadius+1, dynamite→dynamite+1).
-- [ ] `draft(rng, owned, count = 3): UpgradeId[]` — tire `count` ids **distincts** parmi les pouvoirs dont `owned[id] < max` (shuffle partiel).
-- [ ] `resolveTap(grid, x, y, mods)` applique les mods : Bomb (3×3 autour du tap), Cross (ligne + colonne du tap), Paint (recolorie les voisines de la couleur du groupe), Dynamite (les pierres retirées explosent) ; renvoie aussi les cellules peintes.
-- [ ] Bouclier : sur overflow, si `shields > 0` → `shields--`, vider les 2 rangées du haut, continuer (au lieu de mourir).
+- [x] Interface `Mods` + `freshMods(): Mods` — champs : `waveBonus, bombRadius, paintRadius, comboBonus, xpMult (déf. 1), scoreMult (déf. 1), cross, shields, goldChance, dynamite`.
+- [x] Type `UpgradeId` + `UPGRADES: readonly UpgradeDef[]` — les 10 pouvoirs `{ id, name, desc, max }` (Stretch ×3, Bomb ×2, Paint ×2, Combo ×3, Study ×3, Treasure ×3, Cross ×1, Shield ×3, Gold ×2, Dynamite ×2).
+- [x] `applyUpgrade(mods, id): void` — incrémente le bon champ (stretch→waveBonus+2, bomb→bombRadius+1, combo→comboBonus+1.5, study→xpMult+0.5, treasure→scoreMult+0.5, cross→cross=1, shield→shields+1, gold→goldChance+0.1, paint→paintRadius+1, dynamite→dynamite+1).
+- [x] `draft(rng, owned, count = 3): UpgradeId[]` — tire `count` ids **distincts** parmi les pouvoirs dont `owned[id] < max` (shuffle partiel).
+- [x] `resolveTap(grid, x, y, mods)` applique les mods : Bomb (3×3 autour du tap), Cross (ligne + colonne du tap), Paint (recolorie les voisines de la couleur du groupe), Dynamite (les pierres retirées explosent) ; renvoie aussi les cellules peintes.
+- [x] Bouclier : sur overflow, si `shields > 0` → `shields--`, vider les 2 rangées du haut, continuer (au lieu de mourir).
 
 **Tests unitaires :**
-- [ ] `draft` : renvoie 3 ids distincts ; exclut les pouvoirs maxés ; gère un pool < 3.
-- [ ] `applyUpgrade` : chaque id modifie le champ attendu.
-- [ ] `resolveTap` avec `bombRadius=1` → retire le 3×3 autour du tap.
-- [ ] `resolveTap` avec `cross=1` → retire la ligne + la colonne du tap.
-- [ ] `resolveTap` avec `paintRadius=1` → recolorie les voisines orthogonales de la couleur du groupe.
-- [ ] `freshMods` : défauts sains (xpMult=1, scoreMult=1, le reste à 0).
+- [x] `draft` : renvoie 3 ids distincts ; exclut les pouvoirs maxés ; gère un pool < 3.
+- [x] `applyUpgrade` : chaque id modifie le champ attendu.
+- [x] `resolveTap` avec `bombRadius=1` → retire le 3×3 autour du tap.
+- [x] `resolveTap` avec `cross=1` → retire la ligne + la colonne du tap.
+- [x] `resolveTap` avec `paintRadius=1` → recolorie les voisines orthogonales de la couleur du groupe.
+- [x] `freshMods` : défauts sains (xpMult=1, scoreMult=1, le reste à 0).
 
 **Rendu (overlay de draft) :**
-- [ ] Sur level up (`pendingLevels > 0`) : overlay — rect assombri + « LEVEL UP ! » + **3 cartes** côte à côte (nom + description + niveau si déjà possédé).
-- [ ] Gèle le timer de vague (`uiPaused`) ; cartes interactives ; tap → `applyUpgrade` + `owned[id]++` + fermer l'overlay.
-- [ ] Si `pendingLevels > 1` → rouvrir pour le suivant.
-- [ ] À la reprise : grace `waveTime = max(waveTime, 1.5)`.
-- [ ] Stretch modifie la prochaine vague : `WAVE_SECONDS + waveBonus`.
+- [x] Sur level up (`pendingLevels > 0`) : overlay — rect assombri + « LEVEL UP ! » + **3 cartes empilées** (grosses cibles tactiles ; nom + description + niveau si déjà possédé).
+- [x] Gèle le timer de vague (`uiPaused`) ; cartes interactives ; tap → `applyUpgrade` + `owned[id]++` + fermer l'overlay.
+- [x] Si `pendingLevels > 1` → rouvrir pour le suivant.
+- [x] À la reprise : grace `waveTime = max(waveTime, 1.5)`.
+- [x] Stretch modifie la prochaine vague : `WAVE_SECONDS + waveBonus`.
 
 **Test humain :**
-- [ ] Level up → 3 cartes apparaissent, le timer est gelé (countdown arrêté).
-- [ ] Je choisis une carte → l'overlay se ferme, le pouvoir est actif (ex. Stretch → prochaine vague 12 s ; Bomb → les clears explosent en 3×3).
-- [ ] Plusieurs level-ups empilés → je repioche.
-- [ ] La reprise a une mini-grace (pas de slam immédiat).
-- [ ] Avec Bouclier : un débordement me tue pas, il consomme le bouclier.
+- [x] Level up → 3 cartes apparaissent, le timer est gelé (countdown arrêté).
+- [x] Je choisis une carte → l'overlay se ferme, le pouvoir est actif (ex. Stretch → prochaine vague 12 s ; Bomb → les clears explosent en 3×3).
+- [x] Plusieurs level-ups empilés → je repioche.
+- [x] La reprise a une mini-grace (pas de slam immédiat).
+- [x] Avec Bouclier : un débordement me tue pas, il consomme le bouclier.
 
 **Commit :** `feat(roguelite): upgrade draft + 10 powers`
 
@@ -257,7 +257,7 @@
 **But :** jouer pour de vrai, calibrer, rule les points de surveillance du plan.
 
 - [ ] Plusieurs runs complets ; calibrer : taille plateau, taux spawn (pierre/mine/or), courbe XP, fenêtre combo, équilibrage des pouvoirs.
-- [ ] **Pacing (discuté le 29/12) :** « temps morts » quand le plateau est vidé → envisager vague RUSH (slam immédiat + bonus BOARD CLEAR) et/ou départ plus dense (4→5 rangées). Décider avec les données de playtest.
+- [ ] **Pacing (discuté le 29/12) :** « temps morts » quand le plateau est vidé → envisager vague RUSH (slam immédiat + bonus BOARD CLEAR) et/ou départ plus dense (4→5 rangées). Décider avec les données de playtest. XP : courbe ralentie le 29/12 (20+10×L, au lieu de 8+6×L — level-ups trop vite, drafts empilés) ; revalider en playtest, ajuster si besoin.
 - [ ] Lisibilité des couleurs : si rust/indigo se confondent → changer de couleur ou ajouter un symbole par couleur.
 - [ ] Blocage « aucun coup » : si ça arrive → « shuffle » auto du plateau (fonction pure + test).
 - [ ] Corriger tous les bugs trouvés.

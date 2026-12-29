@@ -15,7 +15,7 @@ export function cellPos(x: number, y: number): { x: number; y: number } {
 export function tileKey(cell: Cell): string {
   if (cell.kind === 'stone') return 'stone';
   if (cell.kind === 'mine') return 'mine';
-  return `tile_${cell.color}`;
+  return cell.gold ? `tile_${cell.color}_gold` : `tile_${cell.color}`;
 }
 
 function shade(color: number, f: number): number {
@@ -44,6 +44,12 @@ export function buildTextures(scene: Phaser.Scene): void {
     g.lineBetween(13, TILE - 9, TILE - 13, TILE - 9);
     g.lineBetween(TILE - 9, 13, TILE - 9, TILE - 13);
     g.generateTexture(`tile_${i}`, TILE, TILE);
+    // Variante or (pouvoir Gold) : liseré + point sand par-dessus la tuile couleur.
+    g.lineStyle(5, PALETTE.sand, 1);
+    g.strokeRoundedRect(7, 7, TILE - 14, TILE - 14, 9);
+    g.fillStyle(PALETTE.sand, 1);
+    g.fillCircle(TILE - 26, 26, 6);
+    g.generateTexture(`tile_${i}_gold`, TILE, TILE);
   });
 
   // Pierre : gris acier + fissures sombres.

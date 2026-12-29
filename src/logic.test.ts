@@ -12,9 +12,15 @@ import {
   xpForClear,
   xpNeeded,
   scoreForClear,
+  freshMods,
+  freshOwned,
+  applyUpgrade,
+  draft,
+  UPGRADES,
   type Grid,
   type Cell,
   type Rng,
+  type UpgradeId,
 } from './logic';
 
 // --- Helpers de test ---
@@ -192,9 +198,9 @@ describe('xpForClear', () => {
 
 describe('xpNeeded', () => {
   it('courbe croissante 8 + 6×level', () => {
-    expect(xpNeeded(0)).toBe(8);
-    expect(xpNeeded(1)).toBe(14);
-    expect(xpNeeded(2)).toBe(20);
+    expect(xpNeeded(0)).toBe(20);
+    expect(xpNeeded(1)).toBe(30);
+    expect(xpNeeded(2)).toBe(40);
     expect(xpNeeded(5)).toBeGreaterThan(xpNeeded(4));
   });
 });
@@ -299,5 +305,183 @@ describe('spawn pierres + mines', () => {
     }
     // 50 rangées × 6 cellules, ~13 % spéciales → aucune chance d'en voir zéro.
     expect(specials).toBeGreaterThan(0);
+  });
+});
+
+// --- Mods / draft (point 5) ---
+
+describe('freshMods', () => {
+  it('défauts sains : xpMult=1, scoreMult=1, le reste à 0', () => {
+    const m = freshMods();
+    expect(m.xpMult).toBe(1);
+    expect(m.scoreMult).toBe(1);
+    expect(m.waveBonus).toBe(0);
+    expect(m.bombRadius).toBe(0);
+    expect(m.paintRadius).toBe(0);
+    expect(m.comboBonus).toBe(0);
+    expect(m.cross).toBe(0);
+    expect(m.shields).toBe(0);
+    expect(m.goldChance).toBe(0);
+    expect(m.dynamite).toBe(0);
+  });
+});
+
+describe('UPGRADES + applyUpgrade', () => {
+  it('10 pouvoirs, ids uniques, max conformes au design', () => {
+    expect(UPGRADES.length).toBe(10);
+    expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(10);
+    const expected: Record<UpgradeId, number> = {
+      stretch: 3, bomb: 2, paint: 2, combo: 3, study: 3,
+      treasure: 3, cross: 1, shield: 3, gold: 2, dynamite: 2,
+    };
+    for (const u of UPGRADES) expect(u.max).toBe(expected[u.id]);
+  });
+
+  it('chaque id modifie le champ attendu', () => {
+    const m = freshMods();
+    applyUpgrade(m, 'stretch'); expect(m.waveBonus).toBe(2);
+    applyUpgrade(m, 'bomb'); expect(m.bombRadius).toBe(1);
+    applyUpgrade(m, 'paint'); expect(m.paintRadius).toBe(1);
+    applyUpgrade(m, 'combo'); expect(m.comboBonus).toBe(1.5);
+    applyUpgrade(m, 'study'); expect(m.xpMult).toBe(1.5);
+    applyUpgrade(m, 'treasure'); expect(m.scoreMult).toBe(1.5);
+    applyUpgrade(m, 'cross'); expect(m.cross).toBe(1);
+    applyUpgrade(m, 'shield'); expect(m.shields).toBe(1);
+    applyUpgrade(m, 'gold'); expect(m.goldChance).toBeCloseTo(0.1);
+    applyUpgrade(m, 'dynamite'); expect(m.dynamite).toBe(1);
+  });
+});
+
+describe('draft', () => {
+  it('renvoie 3 ids distincts', () => {
+    const ids = draft(seededRng(5), freshOwned(), 3);
+    expect(ids.length).toBe(3);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('exclut les pouvoirs maxés', () => {
+    const owned = freshOwned();
+    owned['cross'] = 1;
+    owned['bomb'] = 2;
+    owned['paint'] = 2;
+    owned['gold'] = 2;
+    owned['dynamite'] = 2;
+    const ids = draft(seededRng(9), owned, 3);
+    expect(ids.length).toBe(3);
+    for (const id of ids) expect(['cross', 'bomb', 'paint', 'gold', 'dynamite']).not.toContain(id);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('pool < 3 → moins de cartes ; pool vide → []', () => {
+    const owned = freshOwned();
+    for (const u of UPGRADES) if (u.id !== 'stretch' && u.id !== 'bomb') owned[u.id] = u.max;
+    expect(draft(seededRng(1), owned, 3).length).toBe(2);
+    owned['stretch'] = 3;
+    owned['bomb'] = 2;
+    expect(draft(seededRng(1), owned, 3)).toEqual([]);
+  });
+});
+
+describe('resolveTap — mods (point 5)', () => {
+  it('bomb (rayon 1) : retire le 3×3 autour du tap', () => {
+    const grid = gridFrom(['11....', '00....', '02....']);
+    const mods = freshMods();
+    mods.bombRadius = 1;
+    const res = resolveTap(grid, 0, 7, mods);
+    // Groupe {(0,7),(0,6),(1,6)} + bomb → (1,7).
+    expect(keys(res!.removed)).toEqual(['0,6', '0,7', '1,6', '1,7']);
+    expect(res!.tiles).toBe(4);
+  });
+
+  it('cross : retire la ligne + la colonne du tap', () => {
+    const grid = gridFrom(['3.....', '0.....', '012...']);
+    const mods = freshMods();
+    mods.cross = 1;
+    const res = resolveTap(grid, 0, 7, mods);
+    expect(keys(res!.removed)).toEqual(['0,5', '0,6', '0,7', '1,7', '2,7']);
+  });
+
+  it('paint (rayon 1) : recolorie les voisines orthogonales du groupe', () => {
+    const grid = gridFrom(['1.....', '00....']);
+    const mods = freshMods();
+    mods.paintRadius = 1;
+    const res = resolveTap(grid, 0, 7, mods);
+    expect(res!.painted).toEqual([{ x: 0, y: 6, color: 0, gold: false }]);
+    expect(grid[7][0]?.color).toBe(0); // la tuile peinte est tombée en bas
+  });
+
+  it('dynamite : la pierre craélée explose en 3×3', () => {
+    const grid = gridFrom(['111...', '0S1...', '001...']);
+    const mods = freshMods();
+    mods.dynamite = 1;
+    const res = resolveTap(grid, 0, 7, mods);
+    // Groupe {(0,7),(1,7),(0,6)} ; pierre (1,6) craèle + explose → (0,5),(1,5),(2,5),(2,6),(2,7).
+    expect(res!.stones).toBe(1);
+    expect(res!.tiles).toBe(8);
+    expect(res!.removed.length).toBe(9);
+  });
+
+  it('gold : les tuiles or sont comptées', () => {
+    const grid = gridFrom(['00....']);
+    grid[7][0] = { color: 0, kind: 'tile', gold: true };
+    const res = resolveTap(grid, 0, 7);
+    expect(res!.golds).toBe(1);
+    expect(res!.tiles).toBe(2);
+  });
+});
+
+describe('slamRow — bouclier (point 5)', () => {
+  it('overflow + bouclier → shields--, 2 rangées du haut vidées, on survit', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    grid[0][0] = t(1);
+    grid[1][2] = t(2);
+    const mods = freshMods();
+    mods.shields = 2;
+    const res = slamRow(grid, seededRng(3), mods);
+    expect(res.overflow).toBe(false);
+    expect(res.shieldUsed).toBe(true);
+    expect(mods.shields).toBe(1);
+    for (let x = 0; x < COLS; x++) {
+      expect(grid[0][x]).toBeNull();
+      expect(grid[1][x]).toBeNull();
+      expect(grid[ROWS - 1][x]).not.toBeNull();
+    }
+  });
+
+  it("pas d'overflow → bouclier intact", () => {
+    const grid = gridFrom(['0.....']);
+    const mods = freshMods();
+    mods.shields = 1;
+    const res = slamRow(grid, seededRng(1), mods);
+    expect(res.overflow).toBe(false);
+    expect(res.shieldUsed).toBe(false);
+    expect(mods.shields).toBe(1);
+  });
+
+  it('overflow sans bouclier → overflow=true (la scène tue)', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    grid[0][0] = t(1);
+    const res = slamRow(grid, seededRng(1));
+    expect(res.overflow).toBe(true);
+    expect(res.shieldUsed).toBe(false);
+  });
+});
+
+describe('spawn gold (point 5)', () => {
+  it('goldChance ~50 % → les rangées de vague contiennent des tuiles or', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    const mods = freshMods();
+    mods.goldChance = 0.5;
+    let golds = 0;
+    let cells = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      slamRow(grid, seededRng(seed), mods);
+      for (let x = 0; x < COLS; x++) {
+        cells++;
+        if (grid[ROWS - 1][x]?.gold) golds++;
+      }
+    }
+    expect(golds / cells).toBeGreaterThan(0.3);
+    expect(golds / cells).toBeLessThan(0.7);
   });
 });

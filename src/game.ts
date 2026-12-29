@@ -2,14 +2,14 @@ import Phaser from 'phaser';
 import { SCENES } from './scenes';
 import { fadeTo } from './transitions';
 import { FONT_FAMILY } from './font';
-import { PALETTE, OUTLINE, TEXT, css } from './palette';
-import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, xpForClear, xpNeeded, scoreForClear, type Grid, type Cell, type TapResult } from './logic';
+import { PALETTE, OUTLINE, TEXT, TEXT_DIM, css } from './palette';
+import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, xpForClear, xpNeeded, scoreForClear, freshMods, freshOwned, applyUpgrade, draft, UPGRADES, type Grid, type Cell, type TapResult, type Mods, type UpgradeId } from './logic';
 import { TILE, BOARD_X, BOARD_Y, cellPos, tileKey, buildTextures } from './board';
 
 type TileImg = Phaser.GameObjects.Image;
 
-/** Fenêtre de combo : chain++ si un clear a lieu dans ce délai (sinon reset). */
-const COMBO_WINDOW_MS = 3000;
+/** Fenêtre de combo de base (s) — le pouvoir Combo ajoute comboBonus. */
+const COMBO_WINDOW_S = 3;
 
 export class GameScene extends Phaser.Scene {
   constructor() { super(SCENES.game); }
@@ -34,19 +34,32 @@ export class GameScene extends Phaser.Scene {
   private xpFill!: Phaser.GameObjects.Rectangle;
   private comboText!: Phaser.GameObjects.Text;
 
+  // Draft roguelite (point 5).
+  private mods!: Mods;
+  private owned!: Record<UpgradeId, number>;
+  private pendingLevels = 0;
+  private draftOpen = false;
+  private draftObjects: Phaser.GameObjects.GameObject[] = [];
+  private shieldText!: Phaser.GameObjects.Text;
+
   create(): void {
     this.grid = newGrid(Math.random, 4);
     this.tiles = [];
     this.locked = false;
     this.dead = false;
     this.slamming = false;
-    this.waveTime = WAVE_SECONDS;
     this.lastSecond = -1;
     this.score = 0;
     this.xp = 0;
     this.level = 1;
     this.chain = 0;
     this.lastClearAt = -1e9;
+    this.mods = freshMods();
+    this.owned = freshOwned();
+    this.pendingLevels = 0;
+    this.draftOpen = false;
+    this.draftObjects = [];
+    this.waveTime = this.waveDuration();
     buildTextures(this);
 
     // Panneau de fond derrière les tuiles.
@@ -62,7 +75,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Compte à rebours (thème : 10 s).
-    this.countdownText = this.add.text(this.scale.width / 2, 150, String(WAVE_SECONDS), {
+    this.countdownText = this.add.text(this.scale.width / 2, 150, String(Math.ceil(this.waveTime)), {
       fontFamily: FONT_FAMILY, fontSize: '96px', color: css(TEXT),
     }).setOrigin(0.5);
 
@@ -78,6 +91,9 @@ export class GameScene extends Phaser.Scene {
     this.comboText = this.add.text(this.scale.width / 2, 255, '', {
       fontFamily: FONT_FAMILY, fontSize: '44px', color: css(PALETTE.sand),
     }).setOrigin(0.5).setVisible(false);
+    this.shieldText = this.add.text(30, 1235, '', {
+      fontFamily: FONT_FAMILY, fontSize: '24px', color: css(TEXT_DIM),
+    }).setOrigin(0, 0.5);
 
     this.input.on('pointerdown', this.onTap, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupInput, this);
@@ -88,11 +104,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (this.dead) return;
+    if (this.dead || this.draftOpen) return; // draft : timer de vague gelé
     this.waveTime -= delta / 1000;
 
-    // Fin de fenêtre de combo : le multiplicateur se reset après ~3 s d'inactivité.
-    if (this.chain > 0 && this.time.now - this.lastClearAt > COMBO_WINDOW_MS) {
+    // Fin de fenêtre de combo : le multiplicateur se reset après inactivité.
+    if (this.chain > 0 && this.time.now - this.lastClearAt > this.comboWindowMs()) {
       this.chain = 0;
       this.comboText.setVisible(false);
     }
@@ -124,16 +140,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onTap(pointer: Phaser.Input.Pointer): void {
-    if (this.locked || this.dead) return;
+    if (this.locked || this.dead || this.draftOpen) return;
     const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
     const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
     if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
 
-    const res = resolveTap(this.grid, x, y);
+    const res = resolveTap(this.grid, x, y, this.mods);
     if (!res) return;
     this.locked = true;
     this.awardClear(res, cellPos(x, y));
     this.clearVisual(res.removed);
+    this.paintVisual(res.painted);
   }
 
   private clearVisual(removed: Array<[number, number]>): void {
@@ -181,14 +198,14 @@ export class GameScene extends Phaser.Scene {
 
   /** Appelée à chaque clear réussi : combo, score, XP/niveau, popup « +n », HUD. */
   private awardClear(res: TapResult, pos: { x: number; y: number }): void {
-    this.chain = this.time.now - this.lastClearAt < COMBO_WINDOW_MS ? this.chain + 1 : 1;
+    this.chain = this.time.now - this.lastClearAt < this.comboWindowMs() ? this.chain + 1 : 1;
     this.lastClearAt = this.time.now;
 
-    const gained = scoreForClear(res.tiles, res.stones, res.golds, this.chain, 1);
+    const gained = scoreForClear(res.tiles, res.stones, res.golds, this.chain, this.mods.scoreMult);
     this.score += gained;
 
     // L'XP compte toutes les cellules retirées (chaînes comprises) — à calibrer au point 10.
-    this.xp += xpForClear(res.removed.length);
+    this.xp += Math.floor(xpForClear(res.removed.length) * this.mods.xpMult);
     let ups = 0;
     while (this.xp >= xpNeeded(this.level)) {
       this.xp -= xpNeeded(this.level);
@@ -213,18 +230,104 @@ export class GameScene extends Phaser.Scene {
       onComplete: () => popup.destroy(),
     });
 
-    if (ups > 0) this.levelUpFlash();
+    if (ups > 0) {
+      this.pendingLevels += ups;
+      this.openDraft();
+    }
   }
 
-  /** Flash « LEVEL UP ! » — placeholder ; les vraies cartes 1-of-3 arrivent au point 5. */
-  private levelUpFlash(): void {
-    const t = this.add.text(this.scale.width / 2, BOARD_Y + (ROWS * TILE) / 2, 'LEVEL UP !', {
-      fontFamily: FONT_FAMILY, fontSize: '64px', color: css(PALETTE.teal),
-    }).setOrigin(0.5).setDepth(20).setScale(0.4).setAlpha(0).setStroke(css(OUTLINE), 8);
+  // --- Draft roguelite (point 5) ---
+
+  private comboWindowMs(): number {
+    return (COMBO_WINDOW_S + this.mods.comboBonus) * 1000;
+  }
+
+  private waveDuration(): number {
+    return WAVE_SECONDS + this.mods.waveBonus;
+  }
+
+  /** Overlay de draft : 3 cartes, timer gelé ; un tap applique le pouvoir. */
+  private openDraft(): void {
+    this.draftOpen = true;
+    const ids = draft(Math.random, this.owned, 3);
+    const objs: Phaser.GameObjects.GameObject[] = [
+      this.add.rectangle(this.scale.width / 2, this.scale.height / 2, this.scale.width, this.scale.height, OUTLINE, 0.85).setDepth(30),
+      this.add.text(this.scale.width / 2, 205, 'LEVEL UP !', {
+        fontFamily: FONT_FAMILY, fontSize: '64px', color: css(PALETTE.sand),
+      }).setOrigin(0.5).setDepth(31),
+    ];
+    if (ids.length === 0) {
+      // Tous les pouvoirs sont maxés : on relance sans carte.
+      this.pendingLevels = 0;
+      this.closeDraft();
+      return;
+    }
+    ids.forEach((id, i) => {
+      const def = UPGRADES.find((u) => u.id === id)!;
+      const ccx = this.scale.width / 2;
+      const ccy = 420 + i * 280; // cartes empilées : grosses cibles tactiles sur mobile
+      const card = this.add.rectangle(ccx, ccy, 620, 240, PALETTE.plum).setStrokeStyle(4, PALETTE.sand).setInteractive().setDepth(31);
+      const name = this.add.text(ccx - 280, ccy - 65, def.name, {
+        fontFamily: FONT_FAMILY, fontSize: '40px', color: css(TEXT),
+      }).setOrigin(0, 0.5).setDepth(32);
+      const lvl = this.add.text(ccx + 280, ccy - 65, this.owned[id] > 0 ? `LV ${this.owned[id]}/${def.max}` : 'NEW', {
+        fontFamily: FONT_FAMILY, fontSize: '28px', color: css(TEXT_DIM),
+      }).setOrigin(1, 0.5).setDepth(32);
+      const desc = this.add.text(ccx - 280, ccy - 5, def.desc, {
+        fontFamily: FONT_FAMILY, fontSize: '28px', color: css(TEXT_DIM), wordWrap: { width: 560 },
+      }).setOrigin(0, 0).setDepth(32);
+      card.on('pointerdown', () => this.pickUpgrade(id));
+      objs.push(card, name, lvl, desc);
+    });
+    this.draftObjects = objs;
+  }
+
+  private pickUpgrade(id: UpgradeId): void {
+    if (!this.draftOpen) return;
+    this.locked = true; // évite que le tap de la carte ne retombe sur le plateau
+    applyUpgrade(this.mods, id);
+    this.owned[id]++;
+    this.pendingLevels--;
+    this.closeDraft();
+    this.refreshShieldHud();
+    this.time.delayedCall(100, () => { this.locked = false; });
+    if (this.pendingLevels > 0) this.openDraft();
+  }
+
+  private closeDraft(): void {
+    for (const o of this.draftObjects) o.destroy();
+    this.draftObjects = [];
+    if (this.pendingLevels <= 0) {
+      this.draftOpen = false;
+      // Mini-grace à la reprise : pas de slam immédiat.
+      this.waveTime = Math.max(this.waveTime, 1.5);
+    }
+  }
+
+  private refreshShieldHud(): void {
+    this.shieldText.setText(this.mods.shields > 0 ? `SHIELD x${this.mods.shields}` : '');
+  }
+
+  /** Recolorie les tuiles peintes (Paint) avec un petit pulse. */
+  private paintVisual(painted: Array<{ x: number; y: number; color: number; gold: boolean }>): void {
+    for (const p of painted) {
+      const img = this.tileAt(p.x, p.y);
+      if (img) {
+        img.setTexture(tileKey({ color: p.color, kind: 'tile', gold: p.gold }));
+        this.tweens.add({ targets: img, scale: 1.25, duration: 90, yoyo: true, ease: 'Quad.easeOut' });
+      }
+    }
+  }
+
+  /** Petit message central qui pop et disparaît (« SHIELD ! »...). */
+  private flashMessage(msg: string, color: number): void {
+    const t = this.add.text(this.scale.width / 2, 640, msg, {
+      fontFamily: FONT_FAMILY, fontSize: '56px', color: css(color),
+    }).setOrigin(0.5).setDepth(25).setScale(0.4).setAlpha(0).setStroke(css(OUTLINE), 8);
     this.tweens.add({
-      targets: t, scale: 1, alpha: 1, duration: 200, ease: 'Back.easeOut',
+      targets: t, scale: 1, alpha: 1, duration: 180, ease: 'Back.easeOut',
       onComplete: () => this.tweens.add({
-        targets: t, alpha: 0, delay: 500, duration: 300, onComplete: () => t.destroy(),
+        targets: t, alpha: 0, delay: 450, duration: 250, onComplete: () => t.destroy(),
       }),
     });
   }
@@ -232,14 +335,26 @@ export class GameScene extends Phaser.Scene {
   // --- Vague de 10 s (point 2) ---
 
   private slam(): void {
-    const { overflow } = slamRow(this.grid, Math.random);
+    const { overflow, shieldUsed } = slamRow(this.grid, Math.random, this.mods);
     this.slamming = true;
 
-    // Les tuiles existantes montent d'une rangée.
+    if (shieldUsed) {
+      this.cameras.main.flash(200, 0xc0, 0xd1, 0xcc);
+      this.flashMessage('SHIELD !', PALETTE.teal);
+      this.refreshShieldHud();
+    }
+
+    // Les tuiles existantes montent d'une rangée ; si le bouclier a sauvé le run,
+    // celles qui finissent dans les 2 rangées du haut sont détruites.
     for (const tile of this.tiles) {
       const gx = tile.getData('gx') as number;
       const gy = tile.getData('gy') as number;
       const ny = gy - 1;
+      if (shieldUsed && ny <= 1) {
+        this.tiles = this.tiles.filter((t) => t !== tile);
+        tile.destroy();
+        continue;
+      }
       tile.setData('gy', ny);
       if (ny >= 0) {
         this.tweens.add({ targets: tile, y: cellPos(gx, ny).y, duration: 200, ease: 'Cubic.easeOut' });
@@ -266,7 +381,7 @@ export class GameScene extends Phaser.Scene {
       if (overflow) {
         this.die();
       } else {
-        this.waveTime = WAVE_SECONDS;
+        this.waveTime = this.waveDuration();
         this.lastSecond = -1;
         this.slamming = false;
       }
