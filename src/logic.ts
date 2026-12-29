@@ -79,6 +79,7 @@ export function newGrid(rng: Rng, filledRows: number = 4): Grid {
       grid[y][x] = spawnTile(rng, 0);
     }
   }
+  if (!hasMoves(grid)) shuffleGrid(grid, rng); // sans coup jouable au démarrage, le joueur est bloqué jusqu'à la 1re vague
   return grid;
 }
 

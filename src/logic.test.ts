@@ -83,6 +83,12 @@ describe('newGrid', () => {
       }
     }
   });
+
+  it('garantit au moins un coup jouable au démarrage (pas de plateau bloqué)', () => {
+    for (let seed = 0; seed < 25; seed++) {
+      expect(hasMoves(newGrid(seededRng(seed), 5))).toBe(true);
+    }
+  });
 });
 
 // --- findGroup ---
