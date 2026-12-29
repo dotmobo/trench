@@ -88,6 +88,10 @@ const hoverN = await page.evaluate(() => {
 });
 if (hoverN < 3) syncIssues.push('hover preview: aucune surbrillance (' + hoverN + ')');
 
+// Le survol ne doit JAMAIS toucher à la grille (tir à blanc sur clone) — sinon désync ici.
+const postHoverSync = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
+if (postHoverSync.length) syncIssues.push('apres hover: ' + postHoverSync.join(', '));
+
 // Regression : upgrades tous maxés -> un level-up ne doit pas laisser l'overlay "LEVEL UP !" à l'écran
 await page.evaluate(() => {
   const s = window.__scene;

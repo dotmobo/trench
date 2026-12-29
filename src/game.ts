@@ -192,17 +192,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Résout un tap en (x,y) : clear (ou wobble) + visuals + score. Extrait de onTap pour être pilotable par les tests. */
-  /** Preview au survol (desktop) : resolveTap est pur → tir à blanc sans toucher à la grille.
-   *  Les pouvoirs (bomb/cross/dynamite/mines) sont inclus automatiquement : le contour = ce qui sera détruit. */
+  /** Preview au survol (desktop) : resolveTap MUTE la grille → la preview tourne sur un clone
+   *  (8×6, le copier à chaque changement de cellule est gratuit). Pouvoirs inclus automatiquement. */
   private onHover(pointer: Phaser.Input.Pointer): void {
     const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
     const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
     const key = x < 0 || x >= COLS || y < 0 || y >= ROWS ? -1 : y * COLS + x;
     if (key === this.hoverKey) return; // recalcul seulement au changement de cellule
-    this.clearHover();
-    this.hoverKey = key;
+    this.clearHover(); // remet hoverKey à -1 et efface le contour
     if (key < 0 || this.dead || this.draftOpen || this.locked || this.slamming) return;
-    const res = resolveTap(this.grid, x, y, this.mods);
+    this.hoverKey = key;
+    const clone: Grid = this.grid.map((row) => row.map((c) => (c ? { ...c } : null)));
+    const res = resolveTap(clone, x, y, this.mods);
     this.hoverN = res ? res.removed.length : 0;
     if (!res) return;
     this.hoverGfx.lineStyle(4, PALETTE.frost, 0.95);
