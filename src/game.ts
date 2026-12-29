@@ -499,8 +499,13 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** Place zone/ligne/flèche de RUSH : la pile doit descendre sous la ligne pour trigger le slam anticipé. */
+  /** Place zone/ligne/flèche de RUSH : la pile doit descendre sous la ligne pour trigger le slam anticipé.
+   *  Cachées avant la 1re vague : au spawn la pile est déjà sous le seuil L1 — une ligne visible mentirait. */
   private refreshRushLine(): void {
+    const show = this.firstSlamDone;
+    this.dangerZone.setVisible(show);
+    this.rushLine.setVisible(show);
+    this.rushArrow.setVisible(show);
     const quota = slamRowsForLevel(this.level);
     const lineY = BOARD_Y + quota * TILE;
     

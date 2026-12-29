@@ -61,9 +61,9 @@ await clears(3); // score/XP/combo visibles, plateau encore dense
 await shot('03-jeu-play.png');
 
 await page.evaluate(() => window.__scene && window.__scene.forceWave()); // vague forcée
-await wait(300); // pendant la poussée des rangées + le shake
+await wait(900); // slam terminé : la ligne rouge est apparue, la pile est au-dessus
 await shot('04-slam.png');
-await wait(700);
+await wait(300);
 
 await page.evaluate(() => { const s = window.__scene; s.pendingLevels = 1; s.openDraft(); });
 await wait(500);

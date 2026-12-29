@@ -19,7 +19,7 @@
 
 ## Gameplay Mechanics (current v1)
 - **Slam**: Every 10s, `slamRowsForLevel(level)` rows are added. Escalates from 2 (L1) to 7 (L20).
-- **RUSH**: Triggered when `stackHeight(grid) <= ROWS - slamRowsForLevel(level)`, and only after the first natural wave (`firstSlamDone` — at spawn the 5-row stack is already under the L1 threshold). Triggers the wave immediately (0.7s).
+- **RUSH**: Triggered when `stackHeight(grid) <= ROWS - slamRowsForLevel(level)`, and only after the first natural wave (`firstSlamDone` — at spawn the 5-row stack is already under the L1 threshold). Triggers the wave immediately (0.7s). The red line / danger zone / arrow stay hidden until the first wave completes, so the visual rule appears exactly when it becomes true.
 - **Progression**: XP curve is `100 + level * 50`.
 - **Draft**: Level-up pauses the game and offers 1 of 3 upgrades.
 
