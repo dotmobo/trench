@@ -1,5 +1,7 @@
 # TRENCH
 
+<img src="cover.png" alt="TRENCH cover" width="480">
+
 A tile-matching roguelite for mobile portrait — one round lasts **10 seconds**.
 
 Every 10 s, a wave slams in from the bottom and pushes new rows up. Empty the board before the trench closes in. Death ends the run — pure score attack.
