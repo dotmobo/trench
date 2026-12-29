@@ -4,6 +4,8 @@ Roguelite de puzzle de tuiles pour mobile portrait — un round dure **10 second
 
 Tous les 10 s, une vague slamme depuis le bas et pousse de nouvelles rangées. Vide le plateau avant que la tranchée ne se referme. Mort = fin du run, score attack pur.
 
+<img src="screenshot.png" alt="TRENCH en jeu : la ligne rouge de RUSH et la pile qui descend" width="320">
+
 - **Jouable** : build web HTML5 (Phaser 4), mobile portrait 720×1280, tactile.
 - **Jam** : Slapjam #4 — thème « 10 Seconds ».
 
