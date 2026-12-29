@@ -191,15 +191,16 @@
 
 ---
 
-## Point 6 — Juice ⬜
+## Point 6 — Juice ✅
 
 **But :** que ça feel bon — animations et retours satisfaisants.
 
-- [ ] Pop des tuiles (scale + fade), chute avec easing.
-- [ ] Shake caméra sur slam + sur grosses explosions.
-- [ ] Popups score/combo ; pulsation du countdown ; flash écran sur gros clear.
-- [ ] Explosion des mines (flash) ; particules **si** le temps le permet (émetteur Phaser ou carrés en tween) — sinon skip.
-- [ ] **Tests :** aucun (visuel) → vérifier zéro erreur console + pas de jank (48 tuiles + tweens).
+- [x] Pop des tuiles (scale + fade), chute avec easing.
+- [x] Shake caméra sur slam + sur grosses explosions.
+- [x] Popups score/combo ; pulsation du countdown ; flash écran sur gros clear.
+- [x] Explosion des mines (flash) ; particules **si** le temps le permet (émetteur Phaser ou carrés en tween) — sinon skip. → **skip** (inutile : le reste suffit).
+- [x] Tap invalide : la tuile tremble (feedback reporté des points 4/5).
+- [x] **Tests :** aucun (visuel) → vérifier zéro erreur console + pas de jank (48 tuiles + tweens).
 
 **Test humain :** c'est juicy et réactif ; un gros clear fait plaisir ; aucune saccade.
 

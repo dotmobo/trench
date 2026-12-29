@@ -139,6 +139,16 @@ export class GameScene extends Phaser.Scene {
     return this.tiles.find((t) => t.getData('gx') === x && t.getData('gy') === y);
   }
 
+  /** Tap invalide (groupe < 2, pierre, mine) : petit tremblement de la tuile cliquée. */
+  private wobbleTile(x: number, y: number): void {
+    const img = this.tileAt(x, y);
+    if (!img) return;
+    this.tweens.add({
+      targets: img, x: cellPos(x, y).x + 7, duration: 45, yoyo: true, repeat: 3, ease: 'Sine.easeInOut',
+      onComplete: () => { img.x = cellPos(x, y).x; },
+    });
+  }
+
   private onTap(pointer: Phaser.Input.Pointer): void {
     if (this.locked || this.dead || this.draftOpen) return;
     const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
@@ -146,7 +156,10 @@ export class GameScene extends Phaser.Scene {
     if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
 
     const res = resolveTap(this.grid, x, y, this.mods);
-    if (!res) return;
+    if (!res) {
+      this.wobbleTile(x, y); // tap invalide : la tuile tremble au lieu du silence
+      return;
+    }
     this.locked = true;
     this.awardClear(res, cellPos(x, y));
     this.clearVisual(res.removed);
@@ -229,6 +242,12 @@ export class GameScene extends Phaser.Scene {
       targets: popup, y: pos.y - 90, alpha: 0, duration: 600, ease: 'Cubic.easeOut',
       onComplete: () => popup.destroy(),
     });
+
+    // Gros clear (seuil 10, à calibrer au point 10) : flash chaud + shake renforcé.
+    if (res.removed.length >= 10) {
+      this.cameras.main.flash(180, 0xa1, 0x9f, 0x7c);
+      this.cameras.main.shake(200, 0.009);
+    }
 
     if (ups > 0) {
       this.pendingLevels += ups;
