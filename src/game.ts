@@ -3,7 +3,7 @@ import { SCENES } from './scenes';
 import { fadeTo } from './transitions';
 import { FONT_FAMILY } from './font';
 import { PALETTE, OUTLINE, TEXT, css } from './palette';
-import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, xpForClear, xpNeeded, scoreForClear, type Grid, type Cell } from './logic';
+import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, xpForClear, xpNeeded, scoreForClear, type Grid, type Cell, type TapResult } from './logic';
 import { TILE, BOARD_X, BOARD_Y, cellPos, tileKey, buildTextures } from './board';
 
 type TileImg = Phaser.GameObjects.Image;
@@ -132,14 +132,24 @@ export class GameScene extends Phaser.Scene {
     const res = resolveTap(this.grid, x, y);
     if (!res) return;
     this.locked = true;
-    this.awardClear(res.removed.length, cellPos(x, y));
+    this.awardClear(res, cellPos(x, y));
     this.clearVisual(res.removed);
   }
 
   private clearVisual(removed: Array<[number, number]>): void {
+    let mines = 0;
     for (const [x, y] of removed) {
       const img = this.tileAt(x, y);
       if (img) {
+        if (img.texture.key === 'mine') {
+          mines++;
+          const p = cellPos(x, y);
+          const flash = this.add.circle(p.x, p.y, TILE * 0.6, PALETTE.frost, 0.9).setDepth(15);
+          this.tweens.add({
+            targets: flash, scale: 1.9, alpha: 0, duration: 260, ease: 'Cubic.easeOut',
+            onComplete: () => flash.destroy(),
+          });
+        }
         this.tiles = this.tiles.filter((t) => t !== img);
         this.tweens.add({
           targets: img, scale: 1.3, alpha: 0, duration: 140,
@@ -147,6 +157,7 @@ export class GameScene extends Phaser.Scene {
         });
       }
     }
+    if (mines > 0) this.cameras.main.shake(160, 0.004 + 0.004 * mines);
     this.time.delayedCall(140, () => this.dropVisual());
     this.time.delayedCall(360, () => { this.locked = false; });
   }
@@ -169,14 +180,15 @@ export class GameScene extends Phaser.Scene {
   // --- Progression (point 3) ---
 
   /** Appelée à chaque clear réussi : combo, score, XP/niveau, popup « +n », HUD. */
-  private awardClear(n: number, pos: { x: number; y: number }): void {
+  private awardClear(res: TapResult, pos: { x: number; y: number }): void {
     this.chain = this.time.now - this.lastClearAt < COMBO_WINDOW_MS ? this.chain + 1 : 1;
     this.lastClearAt = this.time.now;
 
-    const gained = scoreForClear(n, 0, 0, this.chain, 1);
+    const gained = scoreForClear(res.tiles, res.stones, res.golds, this.chain, 1);
     this.score += gained;
 
-    this.xp += xpForClear(n);
+    // L'XP compte toutes les cellules retirées (chaînes comprises) — à calibrer au point 10.
+    this.xp += xpForClear(res.removed.length);
     let ups = 0;
     while (this.xp >= xpNeeded(this.level)) {
       this.xp -= xpNeeded(this.level);

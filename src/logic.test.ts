@@ -66,7 +66,7 @@ describe('newGrid', () => {
     for (let x = 0; x < COLS; x++) {
       for (let y = ROWS - 4; y < ROWS; y++) {
         expect(grid[y][x]).not.toBeNull();
-        expect(grid[y][x]!.kind).toBe('tile');
+        expect(['tile', 'stone', 'mine']).toContain(grid[y][x]!.kind);
       }
       for (let y = 0; y < ROWS - 4; y++) {
         expect(grid[y][x]).toBeNull();
@@ -212,5 +212,92 @@ describe('scoreForClear', () => {
 
   it('plafonne à MAX_SCORE', () => {
     expect(scoreForClear(1_000_000, 0, 0, 9, 2)).toBe(MAX_SCORE);
+  });
+});
+
+// --- Pierres + mines (point 4) ---
+
+describe('resolveTap — chaîne pierres/mines', () => {
+  it('pierre adjacente à un groupe cleared → se craèle', () => {
+    const grid = gridFrom(['0S0...', '00....']);
+    const res = resolveTap(grid, 0, 7);
+    expect(res).not.toBeNull();
+    expect(res!.tiles).toBe(3);
+    expect(res!.stones).toBe(1);
+    expect(res!.mines).toBe(0);
+    expect(keys(res!.removed)).toEqual(['0,6', '0,7', '1,6', '1,7']);
+    expect(grid[6][1]).toBeNull();
+  });
+
+  it('mine adjacente à un groupe cleared → explose en 3×3, retire les voisines', () => {
+    const grid = gridFrom(['0M0...', '00....']);
+    const res = resolveTap(grid, 0, 7);
+    expect(res!.tiles).toBe(4);
+    expect(res!.mines).toBe(1);
+    expect(keys(res!.removed)).toEqual(['0,6', '0,7', '1,6', '1,7', '2,6']);
+    expect(grid[6][2]).toBeNull();
+  });
+
+  it("chaîne de mines : l'explosion d'une mine touche l'autre → les deux explosent", () => {
+    const grid = gridFrom(['00....', '0MM...']);
+    const res = resolveTap(grid, 0, 7);
+    expect(res!.mines).toBe(2);
+    expect(res!.tiles).toBe(3);
+    expect(res!.removed.length).toBe(5);
+    expect(grid[6][1]).toBeNull();
+    expect(grid[6][2]).toBeNull();
+  });
+
+  it('champ dense de mines : tout explose, sans boucle infinie', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    for (let y = ROWS - 3; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) grid[y][x] = { color: -1, kind: 'mine', gold: false };
+    }
+    grid[4][0] = t(0);
+    grid[4][1] = t(0);
+    const res = resolveTap(grid, 0, 4);
+    expect(res!.mines).toBe(18);
+    expect(res!.tiles).toBe(2);
+    expect(res!.removed.length).toBe(20);
+  });
+});
+
+describe('spawn pierres + mines', () => {
+  it('newGrid produit mines (~5 %) et pierres (~8 %) aux taux attendus', () => {
+    let mines = 0;
+    let stones = 0;
+    let tiles = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const g = newGrid(seededRng(seed), 4);
+      for (const row of g) {
+        for (const c of row) {
+          if (!c) continue;
+          if (c.kind === 'mine') { mines++; expect(c.color).toBe(-1); }
+          else if (c.kind === 'stone') { stones++; expect(c.color).toBe(-1); }
+          else tiles++;
+        }
+      }
+    }
+    const total = mines + stones + tiles;
+    expect(total).toBe(300 * 24);
+    expect(mines / total).toBeGreaterThan(0.03);
+    expect(mines / total).toBeLessThan(0.08);
+    expect(stones / total).toBeGreaterThan(0.06);
+    expect(stones / total).toBeLessThan(0.11);
+  });
+
+  it('slamRow remplit la rangée du bas (spéciales incluses)', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    let specials = 0;
+    for (let seed = 1; seed <= 50; seed++) {
+      slamRow(grid, seededRng(seed));
+      for (let x = 0; x < COLS; x++) {
+        const c = grid[ROWS - 1][x];
+        expect(c).not.toBeNull();
+        if (c!.kind !== 'tile') specials++;
+      }
+    }
+    // 50 rangées × 6 cellules, ~13 % spéciales → aucune chance d'en voir zéro.
+    expect(specials).toBeGreaterThan(0);
   });
 });

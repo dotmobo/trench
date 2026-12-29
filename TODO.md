@@ -117,35 +117,35 @@
 
 ---
 
-## Point 4 — Tuiles spéciales (pierre + mine) ⬜
+## Point 4 — Tuiles spéciales (pierre + mine) ✅
 
 **But :** profondeur du plateau + **le fix** : la mine est interactive dès la vague 1 (pas d'obstacle mort).
 
 **Fichiers :** `logic.ts`, `logic.test.ts`, `board.ts`, `game.ts`.
 
 **Logique pure (étend `resolveTap` + le spawn) :**
-- [ ] Spawn : `newGrid`/`slamRow` génèrent aussi des pierres (~8 %) et des mines (~5 %) en plus des tuiles couleur (via rng ; kind 'stone'/'mine', color -1).
-- [ ] Étendre le set de retrait de `resolveTap` avec une **résolution en chaîne** (boucle jusqu'à stabilisation, le set ne fait que grossir) :
+- [x] Spawn : `newGrid`/`slamRow` génèrent aussi des pierres (~8 %) et des mines (~5 %) en plus des tuiles couleur (via rng ; kind 'stone'/'mine', color -1).
+- [x] Étendre le set de retrait de `resolveTap` avec une **résolution en chaîne** (boucle jusqu'à stabilisation, le set ne fait que grossir) :
   - Pierre **adjacente (orthogonale)** à une cellule 'tile' retirée → se craèle (ajoutée au set).
   - Mine **adjacente (orthogonale)** à une cellule retirée → explose : ajoute son 3×3 au set ; les mines voisines de ce 3×3 explosent à leur tour (chaîne).
-- [ ] `resolveTap` renvoie les compteurs incluant pierres/mines retirées.
+- [x] `resolveTap` renvoie les compteurs incluant pierres/mines retirées.
 
 **Tests unitaires :**
-- [ ] Pierre adjacente à un groupe cleared → retirée (craèle).
-- [ ] Mine adjacente à un groupe cleared → explose en 3×3, retire les voisines.
-- [ ] Chaîne de mines : l'explosion d'une mine touche une autre mine → les deux explosent.
-- [ ] Pas de boucle infinie sur un champ dense de mines.
-- [ ] Spawn : `newGrid`/`slamRow` produisent pierres et mines aux taux attendus (rng seedé).
+- [x] Pierre adjacente à un groupe cleared → retirée (craèle).
+- [x] Mine adjacente à un groupe cleared → explose en 3×3, retire les voisines.
+- [x] Chaîne de mines : l'explosion d'une mine touche une autre mine → les deux explosent.
+- [x] Pas de boucle infinie sur un champ dense de mines.
+- [x] Spawn : `newGrid`/`slamRow` produisent pierres et mines aux taux attendus (rng seedé).
 
 **Rendu :**
-- [ ] `board.ts` : texture pierre (gris + fissures), texture mine (foncée + cœur/étincelle claire).
-- [ ] `game.ts` : animation d'explosion (flash/shake) sur les mines, craèlement sur les pierres.
+- [x] `board.ts` : texture pierre (gris + fissures), texture mine (foncée + cœur/étincelle claire).
+- [x] `game.ts` : animation d'explosion (flash/shake) sur les mines, craèlement sur les pierres.
 
 **Test humain :**
-- [ ] Les pierres sont visibles ; je clear à côté → elle se craèle.
-- [ ] Les mines sont visibles ; je clear à côté → explosion 3×3 ; chaîne si plusieurs mines proches.
-- [ ] Aucune mine ne devient un obstacle mort (toujours retirable via un clear adjacent).
-- [ ] Zéro erreur console / aucun hang sur les chaînes d'explosions.
+- [x] Les pierres sont visibles ; je clear à côté → elle se craèle.
+- [x] Les mines sont visibles ; je clear à côté → explosion 3×3 ; chaîne si plusieurs mines proches.
+- [x] Aucune mine ne devient un obstacle mort (toujours retirable via un clear adjacent).
+- [x] Zéro erreur console / aucun hang sur les chaînes d'explosions.
 
 **Commit :** `feat(core): stone + mine + chain explosions`
 
@@ -257,6 +257,7 @@
 **But :** jouer pour de vrai, calibrer, rule les points de surveillance du plan.
 
 - [ ] Plusieurs runs complets ; calibrer : taille plateau, taux spawn (pierre/mine/or), courbe XP, fenêtre combo, équilibrage des pouvoirs.
+- [ ] **Pacing (discuté le 29/12) :** « temps morts » quand le plateau est vidé → envisager vague RUSH (slam immédiat + bonus BOARD CLEAR) et/ou départ plus dense (4→5 rangées). Décider avec les données de playtest.
 - [ ] Lisibilité des couleurs : si rust/indigo se confondent → changer de couleur ou ajouter un symbole par couleur.
 - [ ] Blocage « aucun coup » : si ça arrive → « shuffle » auto du plateau (fonction pure + test).
 - [ ] Corriger tous les bugs trouvés.
