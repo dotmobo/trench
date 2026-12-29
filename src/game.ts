@@ -4,7 +4,7 @@ import { fadeTo } from './transitions';
 import { FONT_FAMILY } from './font';
 import { PALETTE, OUTLINE, TEXT, TEXT_DIM, css } from './palette';
 import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, xpForClear, xpNeeded, scoreForClear, freshMods, freshOwned, applyUpgrade, draft, UPGRADES, type Grid, type Cell, type TapResult, type Mods, type UpgradeId } from './logic';
-import { TILE, BOARD_X, BOARD_Y, cellPos, tileKey, buildTextures } from './board';
+import { TILE, BOARD_X, BOARD_Y, cellPos, tileKey, loadTextures } from './board';
 
 type TileImg = Phaser.GameObjects.Image;
 
@@ -43,6 +43,10 @@ export class GameScene extends Phaser.Scene {
   private shieldText!: Phaser.GameObjects.Text;
 
   preload(): void {
+    loadTextures(this);
+    for (const u of UPGRADES) {
+      if (!this.textures.exists(`ic_${u.id}`)) this.load.image(`ic_${u.id}`, `art/ic_${u.id}.png`);
+    }
     this.load.audio('clear', 'audio/clear.mp3');
     this.load.audio('slam', 'audio/slam.mp3');
     this.load.audio('levelup', 'audio/levelup.mp3');
@@ -68,7 +72,6 @@ export class GameScene extends Phaser.Scene {
     this.draftOpen = false;
     this.draftObjects = [];
     this.waveTime = this.waveDuration();
-    buildTextures(this);
 
     // Panneau de fond derrière les tuiles.
     const cx = BOARD_X + (COLS * TILE) / 2;
@@ -297,17 +300,18 @@ export class GameScene extends Phaser.Scene {
       const ccx = this.scale.width / 2;
       const ccy = 420 + i * 280; // cartes empilées : grosses cibles tactiles sur mobile
       const card = this.add.rectangle(ccx, ccy, 620, 240, PALETTE.plum).setStrokeStyle(4, PALETTE.sand).setInteractive().setDepth(31);
-      const name = this.add.text(ccx - 280, ccy - 65, def.name, {
+      const icon = this.add.image(ccx - 235, ccy + 5, `ic_${id}`).setDepth(32);
+      const name = this.add.text(ccx - 160, ccy - 65, def.name, {
         fontFamily: FONT_FAMILY, fontSize: '40px', color: css(TEXT),
       }).setOrigin(0, 0.5).setDepth(32);
       const lvl = this.add.text(ccx + 280, ccy - 65, this.owned[id] > 0 ? `LV ${this.owned[id]}/${def.max}` : 'NEW', {
         fontFamily: FONT_FAMILY, fontSize: '28px', color: css(TEXT_DIM),
       }).setOrigin(1, 0.5).setDepth(32);
-      const desc = this.add.text(ccx - 280, ccy - 5, def.desc, {
-        fontFamily: FONT_FAMILY, fontSize: '28px', color: css(TEXT_DIM), wordWrap: { width: 560 },
+      const desc = this.add.text(ccx - 160, ccy - 5, def.desc, {
+        fontFamily: FONT_FAMILY, fontSize: '28px', color: css(TEXT_DIM), wordWrap: { width: 420 },
       }).setOrigin(0, 0).setDepth(32);
       card.on('pointerdown', () => this.pickUpgrade(id));
-      objs.push(card, name, lvl, desc);
+      objs.push(card, icon, name, lvl, desc);
     });
     this.draftObjects = objs;
   }

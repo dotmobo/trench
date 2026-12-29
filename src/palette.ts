@@ -1,5 +1,5 @@
 // Palette Steam Lords (Slynyrd, Lospec) — 16 couleurs, figée pour la jam.
-// Source: https://lospec.com/palette-list/steam-lords  |  .ase/.hex dans public/palettes/
+// Source: https://lospec.com/palette-list/steam-lords
 // Noms par famille de teinte + clarté ; les rôles UI sont aliasés en bas.
 
 export const PALETTE = {

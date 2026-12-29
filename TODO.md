@@ -222,13 +222,13 @@
 
 ---
 
-## Point 8 — Art (Aseprite) ⬜
+## Point 8 — Art (Aseprite) ✅
 
 **But :** remplacer les textures générées par du pixel art Aseprite.
 
-- [ ] `preflight` Aseprite MCP (live) → `sprite_info`.
-- [ ] Dessiner : tuiles (5 couleurs + dorée + pierre + mine), icônes de cartes, titre/logo — palette Steam Lords, style simple (pas de sprites complexes).
-- [ ] Export PNG vers `public/` ; câbler dans `board.ts` (`tileKey`/`buildTextures`).
+- [x] `preflight` Aseprite MCP (live) → `sprite_info`.
+- [x] Dessiner : tuiles (5 couleurs + dorée + pierre + mine), icônes de cartes, titre/logo — palette Steam Lords, style simple (pas de sprites complexes).
+- [x] Export PNG vers `public/` ; câbler dans `board.ts` (`tileKey`/`buildTextures`).
 - [ ] **Tests :** aucun.
 
 **Test humain :** c'est jolie, cohérent, pas moche ; lisible sur mobile ; fidèle à la palette.
