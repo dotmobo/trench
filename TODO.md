@@ -208,13 +208,13 @@
 
 ---
 
-## Point 7 — Sons (Soundza) ⬜
+## Point 7 — Sons (Soundza) ✅
 
 **But :** SFX via le MCP Soundza.
 
-- [ ] `search_sounds` → « pop/clear », « slam/impact », « level up », « combo », « game over » → `download_sound` vers `public/audio/`.
-- [ ] Loader Phaser dans `game.ts` ; brancher sur : clear, slam, level up, combo, mort.
-- [ ] **Tests :** aucun → vérifier que le zip inclut bien `public/audio/`.
+- [x] `search_sounds` → « pop/clear », « slam/impact », « level up », « combo », « game over » → `download_sound` vers `public/audio/`. Retenu : Pop 3, Giant Sound 4, Retro Level-Up Chime, Blip 8, Lose 1 (MP3 via `listen_url` — les URL signées se corrompaient en transit).
+- [x] Loader Phaser dans `game.ts` ; brancher sur : clear (pitch légèrement varié par tap), slam, level up, combo (pitch monte avec la chaîne), mort.
+- [x] **Tests :** aucun → vérifier que le zip inclut bien `public/audio/`. ✓ `submission.zip` contient `audio/` (5 mp3, ~34 Ko).
 
 **Test humain :** les sons tombent au bon moment, ne lassent pas, volume OK.
 

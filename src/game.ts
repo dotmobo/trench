@@ -42,6 +42,14 @@ export class GameScene extends Phaser.Scene {
   private draftObjects: Phaser.GameObjects.GameObject[] = [];
   private shieldText!: Phaser.GameObjects.Text;
 
+  preload(): void {
+    this.load.audio('clear', 'audio/clear.mp3');
+    this.load.audio('slam', 'audio/slam.mp3');
+    this.load.audio('levelup', 'audio/levelup.mp3');
+    this.load.audio('combo', 'audio/combo.mp3');
+    this.load.audio('gameover', 'audio/gameover.mp3');
+  }
+
   create(): void {
     this.grid = newGrid(Math.random, 4);
     this.tiles = [];
@@ -160,6 +168,7 @@ export class GameScene extends Phaser.Scene {
       this.wobbleTile(x, y); // tap invalide : la tuile tremble au lieu du silence
       return;
     }
+    this.sound.play('clear', { rate: 0.92 + Math.random() * 0.16 }); // légère variation par tap
     this.locked = true;
     this.awardClear(res, cellPos(x, y));
     this.clearVisual(res.removed);
@@ -233,6 +242,7 @@ export class GameScene extends Phaser.Scene {
     if (this.chain >= 2) {
       this.comboText.setText(`COMBO x${this.chain}`).setVisible(true).setScale(1.25);
       this.tweens.add({ targets: this.comboText, scale: 1, duration: 150, ease: 'Cubic.easeOut' });
+      this.sound.play('combo', { rate: Math.min(1 + 0.08 * (this.chain - 2), 1.6) }); // pitch monte avec le combo
     }
 
     const popup = this.add.text(pos.x, pos.y - 20, `+${gained}`, {
@@ -251,6 +261,7 @@ export class GameScene extends Phaser.Scene {
 
     if (ups > 0) {
       this.pendingLevels += ups;
+      this.sound.play('levelup');
       this.openDraft();
     }
   }
@@ -356,6 +367,7 @@ export class GameScene extends Phaser.Scene {
   private slam(): void {
     const { overflow, shieldUsed } = slamRow(this.grid, Math.random, this.mods);
     this.slamming = true;
+    this.sound.play('slam');
 
     if (shieldUsed) {
       this.cameras.main.flash(200, 0xc0, 0xd1, 0xcc);
@@ -410,6 +422,7 @@ export class GameScene extends Phaser.Scene {
   private die(): void {
     this.dead = true;
     this.locked = true;
+    this.sound.play('gameover');
     this.cameras.main.shake(300, 0.012);
     this.time.delayedCall(450, () => fadeTo(this, SCENES.gameOver, { score: this.score }));
   }
