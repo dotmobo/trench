@@ -1,6 +1,7 @@
 // Logique pure du jeu « 10-Second Depths » — aucun import Phaser (testable avec vitest).
 // Point 1 : modèle + cœur tap-clear + gravité. Point 2 : vague de 10 s (slamRow).
-// (stone/mine : point 4 ; score/XP : point 3 ; mods : point 5.)
+// Point 3 : progression (score, XP, niveaux, combo).
+// (stone/mine : point 4 ; mods : point 5.)
 
 import { PALETTE } from './palette';
 
@@ -150,4 +151,31 @@ export function slamRow(grid: Grid, rng: Rng): { overflow: boolean } {
   for (let y = 0; y < ROWS - 1; y++) grid[y] = grid[y + 1];
   grid[ROWS - 1] = Array.from({ length: COLS }, () => colorTile(rng));
   return { overflow };
+}
+
+// --- Progression (point 3) ---
+
+/** Multiplicateur de combo : ×1 à chain 1, +0.25 par maillon enchaîné, plafond ×3. */
+export function comboMult(chain: number): number {
+  return Math.min(1 + 0.25 * (chain - 1), 3);
+}
+
+/** XP gagnée pour `n` tuiles retirées d'un coup (courbe quadratique). */
+export function xpForClear(n: number): number {
+  return Math.floor((n * n) / 2);
+}
+
+/** XP nécessaire pour passer du niveau `level` au suivant. */
+export function xpNeeded(level: number): number {
+  return 8 + level * 6;
+}
+
+/**
+ * Score d'un clear : base par tuile (couleur ×10, pierre ×20, gold ×50)
+ * × scoreMult × combo, borné à MAX_SCORE.
+ * stones/golds valent 0 au point 3 (tuiles spéciales au point 4).
+ */
+export function scoreForClear(removed: number, stones: number, golds: number, chain: number, scoreMult: number): number {
+  const raw = (removed * 10 + stones * 20 + golds * 50) * scoreMult * comboMult(chain);
+  return Math.min(Math.floor(raw), MAX_SCORE);
 }

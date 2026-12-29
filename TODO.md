@@ -80,38 +80,38 @@
 
 ---
 
-## Point 3 — Score + XP + Niveau + Combo ⬜
+## Point 3 — Score + XP + Niveau + Combo ✅
 
 **But :** la boucle de récompense — score, barre d'XP, niveau, combo si j'enchaîne vite.
 
 **Fichiers :** `logic.ts`, `logic.test.ts`, `game.ts`.
 
 **Logique pure :**
-- [ ] `MAX_SCORE = 999_999` (garder l'existant).
-- [ ] `comboMult(chain): number` = `min(1 + 0.25 * (chain - 1), 3)`.
-- [ ] `xpForClear(n): number` = `floor(n * n / 2)` (n = nb de tuiles retirées).
-- [ ] `xpNeeded(level): number` = `8 + level * 6`.
-- [ ] `scoreForClear(removed, stones, golds, chain, scoreMult): number` = `min(floor((removed*10 + stones*20 + golds*50) * scoreMult * comboMult(chain)), MAX_SCORE)`. *(stones/golds = 0 au point 3 ; servis au point 4.)*
-- [ ] `resolveTap` renvoie aussi les compteurs (removed/stones/golds) pour que la scène calcule score/XP.
+- [x] `MAX_SCORE = 999_999` (garder l'existant).
+- [x] `comboMult(chain): number` = `min(1 + 0.25 * (chain - 1), 3)`.
+- [x] `xpForClear(n): number` = `floor(n * n / 2)` (n = nb de tuiles retirées).
+- [x] `xpNeeded(level): number` = `8 + level * 6`.
+- [x] `scoreForClear(removed, stones, golds, chain, scoreMult): number` = `min(floor((removed*10 + stones*20 + golds*50) * scoreMult * comboMult(chain)), MAX_SCORE)`. *(stones/golds = 0 au point 3 ; servis au point 4.)*
+- [x] `resolveTap` : `removed` (positions) suffit au point 3 (`removed.length`) ; les compteurs stones/golds arriveront au point 4.
 
 **Tests unitaires :**
-- [ ] `comboMult` : chain 1 → 1 ; chain 2 → 1.25 ; chain ≥ 9 → plafond 3.
-- [ ] `xpForClear` : n=2 → 2 ; n=4 → 8 ; n=8 → 32.
-- [ ] `xpNeeded` : courbe croissante (level 1 → 14, level 2 → 20…).
-- [ ] `scoreForClear` : calcul de base + plafond `MAX_SCORE` respecté.
+- [x] `comboMult` : chain 1 → 1 ; chain 2 → 1.25 ; chain ≥ 9 → plafond 3.
+- [x] `xpForClear` : n=2 → 2 ; n=4 → 8 ; n=8 → 32.
+- [x] `xpNeeded` : courbe croissante (level 1 → 14, level 2 → 20…).
+- [x] `scoreForClear` : calcul de base + plafond `MAX_SCORE` respecté.
 
 **Rendu (HUD) :**
-- [ ] Textes « SCORE n », « LV n », barre d'XP (rect fond + rect remplissage mis à l'échelle `xp / xpNeeded(level)`), compteur combo « COMBO ×n » (affiché si chain ≥ 2).
-- [ ] Timing combo : `comboWindow = 3 s` ; chain++ si temps depuis dernier clear < window, sinon chain = 1.
-- [ ] Sur clear : ajouter score + XP ; tant que `xp ≥ xpNeeded(level)` : `xp -= needed`, `level++`, `pendingLevels++`.
-- [ ] Flash « LEVEL UP ! » (placeholder — les vraies cartes arrivent au point 5).
-- [ ] Popup de score au tap (« +n » qui monte et disparaît).
+- [x] Textes « SCORE n », « LV n », barre d'XP (rect fond + rect remplissage mis à l'échelle `xp / xpNeeded(level)`), compteur combo « COMBO xN » (affiché si chain ≥ 2).
+- [x] Timing combo : `comboWindow = 3 s` ; chain++ si temps depuis dernier clear < window, sinon chain = 1.
+- [x] Sur clear : ajouter score + XP ; tant que `xp ≥ xpNeeded(level)` : `xp -= needed`, `level++` (`pendingLevels` arrivera au point 5 avec le draft).
+- [x] Flash « LEVEL UP ! » (placeholder — les vraies cartes arrivent au point 5).
+- [x] Popup de score au tap (« +n » qui monte et disparaît).
 
 **Test humain :**
-- [ ] Clear des tuiles → le score monte, la barre d'XP se remplit.
-- [ ] XP pleine → flash LEVEL UP, le niveau monte.
-- [ ] J'enchaîne des clears vite → combo ×2, ×3 affiché ; le combo se reset après ~3 s d'inactivité.
-- [ ] Le score ne dépasse jamais MAX_SCORE.
+- [x] Clear des tuiles → le score monte, la barre d'XP se remplit.
+- [x] XP pleine → flash LEVEL UP, le niveau monte.
+- [x] J'enchaîne des clears vite → combo ×2, ×3 affiché ; le combo se reset après ~3 s d'inactivité.
+- [x] Le score ne dépasse jamais MAX_SCORE.
 
 **Commit :** `feat(progression): score + xp + level + combo`
 

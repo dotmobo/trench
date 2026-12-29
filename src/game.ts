@@ -3,10 +3,13 @@ import { SCENES } from './scenes';
 import { fadeTo } from './transitions';
 import { FONT_FAMILY } from './font';
 import { PALETTE, OUTLINE, TEXT, css } from './palette';
-import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, type Grid, type Cell } from './logic';
+import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, xpForClear, xpNeeded, scoreForClear, type Grid, type Cell } from './logic';
 import { TILE, BOARD_X, BOARD_Y, cellPos, tileKey, buildTextures } from './board';
 
 type TileImg = Phaser.GameObjects.Image;
+
+/** Fenêtre de combo : chain++ si un clear a lieu dans ce délai (sinon reset). */
+const COMBO_WINDOW_MS = 3000;
 
 export class GameScene extends Phaser.Scene {
   constructor() { super(SCENES.game); }
@@ -20,6 +23,17 @@ export class GameScene extends Phaser.Scene {
   private lastSecond = -1;
   private countdownText!: Phaser.GameObjects.Text;
 
+  // Progression (point 3).
+  private score = 0;
+  private xp = 0;
+  private level = 1;
+  private chain = 0;
+  private lastClearAt = -1e9;
+  private scoreText!: Phaser.GameObjects.Text;
+  private lvText!: Phaser.GameObjects.Text;
+  private xpFill!: Phaser.GameObjects.Rectangle;
+  private comboText!: Phaser.GameObjects.Text;
+
   create(): void {
     this.grid = newGrid(Math.random, 4);
     this.tiles = [];
@@ -28,6 +42,11 @@ export class GameScene extends Phaser.Scene {
     this.slamming = false;
     this.waveTime = WAVE_SECONDS;
     this.lastSecond = -1;
+    this.score = 0;
+    this.xp = 0;
+    this.level = 1;
+    this.chain = 0;
+    this.lastClearAt = -1e9;
     buildTextures(this);
 
     // Panneau de fond derrière les tuiles.
@@ -47,6 +66,19 @@ export class GameScene extends Phaser.Scene {
       fontFamily: FONT_FAMILY, fontSize: '96px', color: css(TEXT),
     }).setOrigin(0.5);
 
+    // HUD (point 3) : score, niveau, barre d'XP, combo.
+    this.scoreText = this.add.text(30, 40, 'SCORE 0', {
+      fontFamily: FONT_FAMILY, fontSize: '36px', color: css(TEXT),
+    }).setOrigin(0, 0.5);
+    this.lvText = this.add.text(this.scale.width - 30, 40, 'LV 1', {
+      fontFamily: FONT_FAMILY, fontSize: '36px', color: css(TEXT),
+    }).setOrigin(1, 0.5);
+    this.add.rectangle(this.scale.width / 2, 82, 660, 16, PALETTE.plum).setStrokeStyle(3, OUTLINE);
+    this.xpFill = this.add.rectangle(30, 82, 660, 16, PALETTE.leaf).setOrigin(0, 0.5).setScale(0, 1);
+    this.comboText = this.add.text(this.scale.width / 2, 255, '', {
+      fontFamily: FONT_FAMILY, fontSize: '44px', color: css(PALETTE.sand),
+    }).setOrigin(0.5).setVisible(false);
+
     this.input.on('pointerdown', this.onTap, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupInput, this);
   }
@@ -58,6 +90,12 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (this.dead) return;
     this.waveTime -= delta / 1000;
+
+    // Fin de fenêtre de combo : le multiplicateur se reset après ~3 s d'inactivité.
+    if (this.chain > 0 && this.time.now - this.lastClearAt > COMBO_WINDOW_MS) {
+      this.chain = 0;
+      this.comboText.setVisible(false);
+    }
 
     const sec = Math.max(0, Math.ceil(this.waveTime));
     if (sec !== this.lastSecond) {
@@ -94,6 +132,7 @@ export class GameScene extends Phaser.Scene {
     const res = resolveTap(this.grid, x, y);
     if (!res) return;
     this.locked = true;
+    this.awardClear(res.removed.length, cellPos(x, y));
     this.clearVisual(res.removed);
   }
 
@@ -125,6 +164,57 @@ export class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: img, y: cellPos(x, ny).y, duration: 200, ease: 'Cubic.easeIn' });
       });
     }
+  }
+
+  // --- Progression (point 3) ---
+
+  /** Appelée à chaque clear réussi : combo, score, XP/niveau, popup « +n », HUD. */
+  private awardClear(n: number, pos: { x: number; y: number }): void {
+    this.chain = this.time.now - this.lastClearAt < COMBO_WINDOW_MS ? this.chain + 1 : 1;
+    this.lastClearAt = this.time.now;
+
+    const gained = scoreForClear(n, 0, 0, this.chain, 1);
+    this.score += gained;
+
+    this.xp += xpForClear(n);
+    let ups = 0;
+    while (this.xp >= xpNeeded(this.level)) {
+      this.xp -= xpNeeded(this.level);
+      this.level++;
+      ups++;
+    }
+
+    this.scoreText.setText(`SCORE ${this.score}`);
+    this.lvText.setText(`LV ${this.level}`);
+    this.xpFill.setScale(Math.min(this.xp / xpNeeded(this.level), 1), 1);
+
+    if (this.chain >= 2) {
+      this.comboText.setText(`COMBO x${this.chain}`).setVisible(true).setScale(1.25);
+      this.tweens.add({ targets: this.comboText, scale: 1, duration: 150, ease: 'Cubic.easeOut' });
+    }
+
+    const popup = this.add.text(pos.x, pos.y - 20, `+${gained}`, {
+      fontFamily: FONT_FAMILY, fontSize: '32px', color: css(PALETTE.sand),
+    }).setOrigin(0.5).setDepth(10);
+    this.tweens.add({
+      targets: popup, y: pos.y - 90, alpha: 0, duration: 600, ease: 'Cubic.easeOut',
+      onComplete: () => popup.destroy(),
+    });
+
+    if (ups > 0) this.levelUpFlash();
+  }
+
+  /** Flash « LEVEL UP ! » — placeholder ; les vraies cartes 1-of-3 arrivent au point 5. */
+  private levelUpFlash(): void {
+    const t = this.add.text(this.scale.width / 2, BOARD_Y + (ROWS * TILE) / 2, 'LEVEL UP !', {
+      fontFamily: FONT_FAMILY, fontSize: '64px', color: css(PALETTE.teal),
+    }).setOrigin(0.5).setDepth(20).setScale(0.4).setAlpha(0).setStroke(css(OUTLINE), 8);
+    this.tweens.add({
+      targets: t, scale: 1, alpha: 1, duration: 200, ease: 'Back.easeOut',
+      onComplete: () => this.tweens.add({
+        targets: t, alpha: 0, delay: 500, duration: 300, onComplete: () => t.destroy(),
+      }),
+    });
   }
 
   // --- Vague de 10 s (point 2) ---
@@ -175,6 +265,6 @@ export class GameScene extends Phaser.Scene {
     this.dead = true;
     this.locked = true;
     this.cameras.main.shake(300, 0.012);
-    this.time.delayedCall(450, () => fadeTo(this, SCENES.gameOver, { score: 0 }));
+    this.time.delayedCall(450, () => fadeTo(this, SCENES.gameOver, { score: this.score }));
   }
 }

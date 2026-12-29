@@ -2,11 +2,16 @@ import { describe, it, expect } from 'vitest';
 import {
   COLS,
   ROWS,
+  MAX_SCORE,
   newGrid,
   findGroup,
   applyGravity,
   resolveTap,
   slamRow,
+  comboMult,
+  xpForClear,
+  xpNeeded,
+  scoreForClear,
   type Grid,
   type Cell,
   type Rng,
@@ -158,5 +163,54 @@ describe('slamRow', () => {
     const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
     grid[0][2] = t(1);
     expect(slamRow(grid, seededRng(1)).overflow).toBe(true);
+  });
+});
+
+// --- Progression (point 3) ---
+
+describe('comboMult', () => {
+  it('chain 1 → ×1, +0.25 par maillon enchaîné', () => {
+    expect(comboMult(1)).toBe(1);
+    expect(comboMult(2)).toBe(1.25);
+    expect(comboMult(4)).toBe(1.75);
+  });
+
+  it('plafonne à ×3 (chain ≥ 9)', () => {
+    expect(comboMult(9)).toBe(3);
+    expect(comboMult(50)).toBe(3);
+  });
+});
+
+describe('xpForClear', () => {
+  it('courbe quadratique floor(n²/2)', () => {
+    expect(xpForClear(0)).toBe(0);
+    expect(xpForClear(2)).toBe(2);
+    expect(xpForClear(4)).toBe(8);
+    expect(xpForClear(8)).toBe(32);
+  });
+});
+
+describe('xpNeeded', () => {
+  it('courbe croissante 8 + 6×level', () => {
+    expect(xpNeeded(0)).toBe(8);
+    expect(xpNeeded(1)).toBe(14);
+    expect(xpNeeded(2)).toBe(20);
+    expect(xpNeeded(5)).toBeGreaterThan(xpNeeded(4));
+  });
+});
+
+describe('scoreForClear', () => {
+  it('base : couleur ×10, pierre ×20, gold ×50', () => {
+    expect(scoreForClear(10, 0, 0, 1, 1)).toBe(100);
+    expect(scoreForClear(0, 2, 1, 1, 1)).toBe(90);
+  });
+
+  it('applique combo et scoreMult (avec floor)', () => {
+    expect(scoreForClear(5, 0, 0, 2, 1)).toBe(62); // floor(50 × 1.25)
+    expect(scoreForClear(10, 0, 0, 1, 1.5)).toBe(150);
+  });
+
+  it('plafonne à MAX_SCORE', () => {
+    expect(scoreForClear(1_000_000, 0, 0, 9, 2)).toBe(MAX_SCORE);
   });
 });
