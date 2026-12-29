@@ -7,6 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
+    "shots": "node scripts/shots.mjs",
     "zip": "npm run build && cd dist && rm -f ../submission.zip && zip -rq ../submission.zip . && cd .. && unzip -l submission.zip | head -8"
   },
   "dependencies": {
