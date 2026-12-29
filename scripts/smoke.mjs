@@ -115,6 +115,78 @@ const stuckOverlay = await page.evaluate(() => {
 });
 if (stuckOverlay) syncIssues.push('overlay level-up bloque (upgrades maxes)');
 
+// Regression tactile press-drag-release : appui → preview (aucun clear), drag → la preview suit,
+// relâchement → clear. Plateau rempli d'abord (pile 8) : le RUSH ne peut pas tirer pendant le test.
+await page.evaluate(() => {
+  const s = window.__scene;
+  s.waveTime = 60000; // pas de vague naturelle pendant la séquence
+  for (let y = 0; y < s.grid.length; y++) {
+    for (let x = 0; x < s.grid[y].length; x++) {
+      if (!s.grid[y][x]) {
+        const cell = { color: Math.floor(y / 2) % 5, kind: 'tile', gold: false };
+        s.grid[y][x] = cell;
+        s.spawnTile(x, y, cell);
+      }
+    }
+  }
+});
+await new Promise((r) => setTimeout(r, 100));
+const rect = await page.$eval('canvas', (el) => {
+  const r = el.getBoundingClientRect();
+  return { x: r.x, y: r.y, w: r.width, h: r.height };
+});
+// Géométrie figée v1 : cellPos(x,y) interne = (110+100x, 370+100y) sur 720×1280 → CSS via le rect du canvas.
+const toCss = (ix, iy) => ({ x: rect.x + (ix * rect.w) / 720, y: rect.y + (iy * rect.h) / 1280 });
+const center = (gx, gy) => toCss(110 + gx * 100, 370 + gy * 100);
+const touch = await page.evaluate(() => {
+  const s = window.__scene;
+  const c = s.firstGroupCell();
+  return c ? { c, tiles: s.tiles.length, score: s.score } : null;
+});
+if (!touch) {
+  syncIssues.push('tactile: aucun groupe >=3 trouve (test invalide)');
+} else {
+  const p0 = center(touch.c.x, touch.c.y);
+  await page.touchscreen.touchStart(p0.x, p0.y);
+  await new Promise((r) => setTimeout(r, 120));
+  const pressed = await page.evaluate(() => {
+    const s = window.__scene;
+    return { hoverN: s.hoverN, tiles: s.tiles.length, score: s.score, pressing: s.touchPressId !== null };
+  });
+  if (!pressed.pressing || pressed.hoverN < 3) syncIssues.push('tactile: appui sans preview (' + pressed.hoverN + ')');
+  if (pressed.tiles !== touch.tiles || pressed.score !== touch.score) syncIssues.push("tactile: l'appui a clear avant le relachement");
+  // Drag vers une autre cellule → la preview suit (hoverKey = cellule visée).
+  const dragKey = touch.c.y * 6 + ((touch.c.x + 2) % 6);
+  const p1 = center((touch.c.x + 2) % 6, touch.c.y);
+  await page.touchscreen.touchMove(p1.x, p1.y);
+  await new Promise((r) => setTimeout(r, 120));
+  const dragged = await page.evaluate(() => window.__scene.hoverKey);
+  if (dragged !== dragKey) syncIssues.push('tactile: la preview ne suit pas le drag (' + dragged + ' != ' + dragKey + ')');
+  // Retour sur le groupe + relâchement → clear.
+  await page.touchscreen.touchMove(p0.x, p0.y);
+  await new Promise((r) => setTimeout(r, 60));
+  await page.touchscreen.touchEnd();
+  await new Promise((r) => setTimeout(r, 450));
+  const released = await page.evaluate(() => {
+    const s = window.__scene;
+    return { tiles: s.tiles.length, score: s.score, pressing: s.touchPressId !== null };
+  });
+  if (released.pressing) syncIssues.push('tactile: press non liberee apres relachement');
+  if (released.tiles >= touch.tiles && released.score <= touch.score) syncIssues.push("tactile: le relachement n'a pas clear");
+  const touchSync = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
+  if (touchSync.length) syncIssues.push('tactile: ' + touchSync.join(', '));
+  // Un level-up peut s'ouvrir pendant le clear : fermer le draft avant le test terminal.
+  for (let i = 0; i < 3; i++) {
+    const open = await page.evaluate(() => {
+      const s = window.__scene;
+      if (s.draftOpen) { s.pendingLevels = 1; s.pickUpgrade('combo'); }
+      return s.draftOpen;
+    });
+    if (!open) break;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
 // Regression « vague fatale » (crash dropVisual sur tuiles hors plateau) + sync slam :
 // plateau rempli → forceWave → overflow → die(). Un tap pendant le slam ne doit pas crasher,
 // et image≡grille doit tenir après le slam. Test TERMINAL : le run meurt, scène → game over.

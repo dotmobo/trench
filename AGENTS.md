@@ -5,6 +5,7 @@
 - **Orchestration**: `src/game.ts` handles Phaser scene management, input, and rendering.
 - **State**: The `grid` (2D array) is the single source of truth.
 - **Coordinates**: `(0,0)` is top-left. `y` increases downwards.
+- **Input**: mouse = tap immédiat + preview au survol. Tactile = press → preview, drag → la preview suit, release → action (`touchPressId` ; relâchement hors plateau / `touchcancel` annule ; un nouveau doigt adopte la press — auto-guérison). La preview est un tir à blanc sur clone (`drawPreview`) — ne mute jamais la grille.
 
 ## Critical Gotchas
 - **Grid Mutation**: `resolveTap` and `applyGravity` mutate the grid. For previews/dry-runs (like hover), you **must** deep-clone the grid first.

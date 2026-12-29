@@ -42,6 +42,7 @@ export class GameScene extends Phaser.Scene {
   private draftObjects: Phaser.GameObjects.GameObject[] = [];
   private rushPending = false;
   private firstSlamDone = false;
+  private touchPressId: number | null = null; // appui tactile en cours (press-drag-release)
   private rushLine!: Phaser.GameObjects.Rectangle;
   private dangerZone!: Phaser.GameObjects.Rectangle;
   private rushArrow!: Phaser.GameObjects.Graphics;
@@ -87,6 +88,7 @@ export class GameScene extends Phaser.Scene {
     this.draftObjects = [];
     this.rushPending = false;
     this.firstSlamDone = false;
+    this.touchPressId = null;
     this.powerBar = [];
     this.hint = null;
     this.waveTime = WAVE_SECONDS;
@@ -134,6 +136,8 @@ export class GameScene extends Phaser.Scene {
     this.hoverGfx = this.add.graphics().setDepth(8); // au-dessus des tuiles, sous les popups +score (10)
     this.input.on('pointermove', this.onHover, this);
     this.input.on('pointerdown', this.onTap, this);
+    this.input.on('pointerup', this.onRelease, this);
+    this.input.on('pointerupoutside', this.onReleaseOutside, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupInput, this);
 
     // Ligne et zone RUSH : indicateur de survie dynamique.
@@ -148,6 +152,8 @@ export class GameScene extends Phaser.Scene {
   private cleanupInput(): void {
     this.input.off('pointerdown', this.onTap, this);
     this.input.off('pointermove', this.onHover, this);
+    this.input.off('pointerup', this.onRelease, this);
+    this.input.off('pointerupoutside', this.onReleaseOutside, this);
   }
 
   update(_time: number, delta: number): void {
@@ -204,13 +210,35 @@ export class GameScene extends Phaser.Scene {
     const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
     const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
     if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
-    this.resolveAt(x, y);
+    if (pointer.wasTouch) {
+      // Tactile : appui → preview seulement, l'action part au relâchement (onRelease).
+      // Adoption inconditionnelle : un nouveau doigt prend la press — auto-guérison si un up/cancel a été manqué.
+      this.touchPressId = pointer.id;
+      this.previewAt(x, y);
+      return;
+    }
+    this.resolveAt(x, y); // souris : tap immédiat
   }
 
-  /** Résout un tap en (x,y) : clear (ou wobble) + visuals + score. Extrait de onTap pour être pilotable par les tests. */
+  /** (Re)calcule la preview en (x,y) : cache + gardes + tir à blanc. Partagée souris (hover) et tactile (press/drag). */
+  private previewAt(x: number, y: number): void {
+    const key = y * COLS + x;
+    if (key === this.hoverKey) return;
+    this.clearHover();
+    if (this.dead || this.draftOpen || this.locked || this.slamming) return;
+    this.hoverKey = key;
+    this.drawPreview(x, y);
+  }
+
   /** Preview au survol (desktop) : resolveTap MUTE la grille → la preview tourne sur un clone
    *  (8×6, le copier à chaque changement de cellule est gratuit). Pouvoirs inclus automatiquement. */
   private onHover(pointer: Phaser.Input.Pointer): void {
+    if (this.touchPressId !== null) {
+      // Press tactile en cours : la preview suit le doigt (même pointeur uniquement).
+      if (pointer.id === this.touchPressId) this.touchDragTo(pointer);
+      return;
+    }
+    if (pointer.wasTouch) return; // tactile sans press : pas de hover (la souris a le survol)
     const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
     const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
     const key = x < 0 || x >= COLS || y < 0 || y >= ROWS ? -1 : y * COLS + x;
@@ -218,6 +246,22 @@ export class GameScene extends Phaser.Scene {
     this.clearHover(); // remet hoverKey à -1 et efface le contour
     if (key < 0 || this.dead || this.draftOpen || this.locked || this.slamming) return;
     this.hoverKey = key;
+    this.drawPreview(x, y);
+  }
+
+  /** Tactile : le doigt bouge pendant la press → la preview suit la cellule (hors plateau → annule le contour). */
+  private touchDragTo(pointer: Phaser.Input.Pointer): void {
+    const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
+    const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
+    if (x < 0 || x >= COLS || y < 0 || y >= ROWS) {
+      this.clearHover();
+      return;
+    }
+    this.previewAt(x, y);
+  }
+
+  /** Tir à blanc en (x,y) : clone + resolveTap + contour. Ne mute JAMAIS la vraie grille. */
+  private drawPreview(x: number, y: number): void {
     const clone: Grid = this.grid.map((row) => row.map((c) => (c ? { ...c } : null)));
     const res = resolveTap(clone, x, y, this.mods);
     this.hoverN = res ? res.removed.length : 0;
@@ -229,12 +273,33 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Tactile : relâchement = action sur la cellule relâchée. Gardes revérifiées (une vague peut avoir slam pendant la press). */
+  private onRelease(pointer: Phaser.Input.Pointer): void {
+    if (this.touchPressId === null || pointer.id !== this.touchPressId) return;
+    this.touchPressId = null;
+    this.clearHover();
+    if (pointer.wasCanceled) return; // touchcancel (geste système iOS/Android) → aucune action
+    const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
+    const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
+    if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return; // relâché hors plateau → annule
+    if (this.locked || this.dead || this.draftOpen || this.slamming) return;
+    this.resolveAt(x, y);
+  }
+
+  /** Tactile : relâchement hors du canvas (pointerupoutside) → annule, aucune action. */
+  private onReleaseOutside(pointer: Phaser.Input.Pointer): void {
+    if (this.touchPressId === null || pointer.id !== this.touchPressId) return;
+    this.touchPressId = null;
+    this.clearHover();
+  }
+
   private clearHover(): void {
     this.hoverGfx.clear();
     this.hoverKey = -1;
     this.hoverN = 0;
   }
 
+  /** Résout un tap en (x,y) : clear (ou wobble) + visuals + score. Extrait de onTap pour être pilotable par les tests. */
   private resolveAt(x: number, y: number): void {
     const res = resolveTap(this.grid, x, y, this.mods);
     if (!res) {
@@ -255,6 +320,17 @@ export class GameScene extends Phaser.Scene {
     this.paintVisual(res.painted);
     this.maybeRush();
     this.ensureMoves();
+  }
+
+  /** [test] Première cellule d'un groupe ≥ MIN_GROUP (cible de la régression tactile press-drag-release). */
+  firstGroupCell(): { x: number; y: number } | null {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const c = this.grid[y][x];
+        if (c && c.kind === 'tile' && findGroup(this.grid, x, y).length >= MIN_GROUP) return { x, y };
+      }
+    }
+    return null;
   }
 
   /** [test] Vide un groupe valide au hasard (simule un tap). Renvoie true si un clear a eu lieu. */
