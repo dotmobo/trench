@@ -142,7 +142,7 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: this.countdownText, scale: 1, duration: 180, ease: 'Cubic.easeOut' });
     }
 
-    if (this.waveTime <= 0 && !this.slamming) this.slam();
+    if (this.waveTime <= 0 && !this.slamming && !this.locked) this.slam(); // pas de slam pendant un clear (gy des images périmé → désync) ; la vague attend la fin de la résolution
 
     // Anti-temps-mort : plateau quasi vide → la vague monte d'elle-même, sans tap requis.
     this.maybeRush();
@@ -235,6 +235,8 @@ export class GameScene extends Phaser.Scene {
         img.setData('gy', ny);
         this.tweens.killTweensOf(img); // la chute précédente (pas finie) cède la place, pas de tween qui se battent
         img.setScale(1).setAlpha(1); // killTweensOf peut figer un pulse (Paint) en cours → tuile bloquée grossie ; une tuile vivante est toujours 1/1
+        const cell = this.grid[ny][x]; // grid = source de vérité
+        if (cell) img.setTexture(tileKey(cell)); // re-texture : l'image ≡ la grille (auto-répare tout désync texture/position)
         this.tweens.add({ targets: img, y: cellPos(x, ny).y, duration: 200, ease: 'Cubic.easeIn' });
       });
     }
