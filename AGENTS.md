@@ -18,8 +18,8 @@
 - **Packaging**: `npm run zip` (Builds and packages for itch.io).
 
 ## Gameplay Mechanics (current v1)
-- **Slam**: Every 10s, `slamRowsForLevel(level)` rows are added. Escalates from 2 (L1) to 7 (L20).
-- **RUSH**: Triggered when `stackHeight(grid) <= ROWS - slamRowsForLevel(level)`, and only after the first natural wave (`firstSlamDone` — at spawn the 5-row stack is already under the L1 threshold). Triggers the wave immediately (0.7s). The red line / danger zone / arrow stay hidden until the first wave completes, so the visual rule appears exactly when it becomes true.
+- **Slam**: Every 10s, rows are added. The first wave is always 1 row (tutorial — a 2-row wave on the 7-row starting stack would kill a passive player); after that, `slamRowsForLevel(level)` rows, escalating from 2 (L1) to 7 (L20).
+- **RUSH**: Triggered when `stackHeight(grid) <= ROWS - slamRowsForLevel(level)`. Triggers the wave immediately (0.7s). The run starts with 7 rows — above the L1 threshold (6) — so no RUSH can fire at spawn, and the red line / danger zone / arrow are visible and honest from second 0.
 - **Progression**: XP curve is `100 + level * 50`.
 - **Draft**: Level-up pauses the game and offers 1 of 3 upgrades.
 

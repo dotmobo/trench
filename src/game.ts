@@ -68,7 +68,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.grid = newGrid(Math.random, 5);
+    // Départ 7 rangées : au-dessus de la ligne RUSH L1 (seuil 6) → pas de RUSH au spawn, et la pile commence dans la zone de danger.
+    this.grid = newGrid(Math.random, 7);
     this.tiles = [];
     this.locked = false;
     this.dead = false;
@@ -499,13 +500,8 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** Place zone/ligne/flèche de RUSH : la pile doit descendre sous la ligne pour trigger le slam anticipé.
-   *  Cachées avant la 1re vague : au spawn la pile est déjà sous le seuil L1 — une ligne visible mentirait. */
+  /** Place zone/ligne/flèche de RUSH : la pile doit descendre sous la ligne pour trigger le slam anticipé. */
   private refreshRushLine(): void {
-    const show = this.firstSlamDone;
-    this.dangerZone.setVisible(show);
-    this.rushLine.setVisible(show);
-    this.rushArrow.setVisible(show);
     const quota = slamRowsForLevel(this.level);
     const lineY = BOARD_Y + quota * TILE;
     
@@ -525,8 +521,7 @@ export class GameScene extends Phaser.Scene {
 
 
   private maybeRush(): void {
-    // Pas de RUSH avant la 1re vague naturelle : au spawn la pile (5 rangées) est déjà sous le seuil L1 (6) → elle partirait en 0,7 s sans tap du joueur.
-    if (!this.firstSlamDone) return;
+    // Pas de garde « première vague » : le départ 7 rangées > seuil L1 (6) exclut déjà le RUSH au spawn.
     if (this.dead || this.draftOpen || this.slamming || this.rushPending) return;
     // Le RUSH se déclenche si la pile est assez basse pour survivre au slam du niveau actuel.
     if (stackHeight(this.grid) > ROWS - slamRowsForLevel(this.level)) return;
@@ -552,9 +547,9 @@ export class GameScene extends Phaser.Scene {
   // --- Vague de 10 s (point 2) ---
 
   private slam(): void {
-    // Tous les slams (vague OU RUSH anticipée) grossissent avec le niveau. Exception : la RUSH
-    // (plateau ≤ 10 tuiles) est plafonnée à 3 lignes — le +500 reward ne doit pas être un enterrement immédiat.
-    const rows = slamRowsForLevel(this.level);
+    // 1re vague = 1 rangée (tuto) : depuis une pile de 7, une vague de 2 serait un piège mortel pour un joueur passif.
+    // Ensuite : pleine taille selon le niveau (RUSH comprise).
+    const rows = this.firstSlamDone ? slamRowsForLevel(this.level) : 1;
 
     const { overflow, shieldUsed } = slamRow(this.grid, Math.random, this.mods, rows);
     this.slamming = true;

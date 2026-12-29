@@ -12,7 +12,7 @@ Every 10 s, a wave slams in from the bottom and pushes new rows up. Empty the bo
 ## Gameplay
 
 - **Tap** a group of 3+ same-color tiles → it explodes, gravity kicks in, chain taps for combos.
-- **10 s wave**: rows rise from the bottom (2 to 7 depending on level). Stack reaches the top → death.
+- **10 s wave**: rows rise from the bottom — 1 row for the first wave, then 2 to 7 depending on level. Stack reaches the top → death. You start with 7 rows, already inside the danger zone.
 - **RUSH**: a red line marks the survival zone. Dig the stack below it and the wave comes early — the pace never stops.
 - **Level-up**: draft 1 of 3 powers (BOMB, SHIELD, DYNAMITE, PAINT, GOLD, CROSS, COMBO, STUDY, TREASURE). Builds stack.
 - Special tiles: **stone** (crumbles when a clear happens next to it), **mine** (3×3 explosion, chain reactions), **gold** (score/XP bonus).
