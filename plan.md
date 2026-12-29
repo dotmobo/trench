@@ -120,13 +120,13 @@
 
 ## 6. Checklist avant soumission (gate final — rien ne peut être fixée après)
 
-- [ ] `npm test` vert (logique pure)
-- [ ] `npm run build` vert (tsc strict)
-- [ ] `npm run smoke` vert (le jeu démarre, canvas 720×1280, zéro erreur JS)
+- [x] `npm test` vert (logique pure)
+- [x] `npm run build` vert (tsc strict)
+- [x] `npm run smoke` vert (le jeu démarre, canvas 720×1280, zéro erreur JS)
 - [ ] Playtest réel : flow menu → jeu → game over → retry, tactile OK
 - [ ] Testé en portrait mobile (DevTools device / vrai téléphone) : letterbox propre, HUD lisible
 - [ ] Thème du jeu **évident et central** (prix « Best use of theme »)
-- [ ] `npm run zip` → `submission.zip` avec `index.html` à la racine
+- [x] `npm run zip` → `submission.zip` avec `index.html` à la racine
 - [ ] Upload sur la jam page + cocher **« This file will be played in the browser »**
 - [ ] Ouvrir la page du jeu en **navigation privée** → le jeu se lance
 - [ ] Cocher les **outils IA** utilisés dans la checklist de soumission (Meshy/Nimble Fox/Quadcode si pertinents)

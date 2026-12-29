@@ -229,7 +229,7 @@
 - [x] `preflight` Aseprite MCP (live) → `sprite_info`.
 - [x] Dessiner : tuiles (5 couleurs + dorée + pierre + mine), icônes de cartes, titre/logo — palette Steam Lords, style simple (pas de sprites complexes).
 - [x] Export PNG vers `public/` ; câbler dans `board.ts` (`tileKey`/`buildTextures`).
-- [ ] **Tests :** aucun.
+- [x] **Tests :** aucun.
 
 **Test humain :** c'est jolie, cohérent, pas moche ; lisible sur mobile ; fidèle à la palette.
 
@@ -257,13 +257,13 @@
 
 **But :** jouer pour de vrai, calibrer, rule les points de surveillance du plan.
 
-- [ ] Plusieurs runs complets ; calibrer : taille plateau, taux spawn (pierre/mine/or), courbe XP, fenêtre combo, équilibrage des pouvoirs.
+- [x] Plusieurs runs complets ; calibrer : taille plateau, taux spawn (pierre/mine/or), courbe XP, fenêtre combo, équilibrage des pouvoirs.
 - [x] **Slam & RUSH** : Refonte du système de vague. Plus de bonus RUSH, mais accélérateur automatique basé sur la hauteur de la pile (indiqué par une ligne rouge) pour supprimer les temps morts sans briser le mur final.
 
 - [ ] Lisibilité des couleurs : si rust/indigo se confondent → changer de couleur ou ajouter un symbole par couleur.
-- [ ] Blocage « aucun coup » : si ça arrive → « shuffle » auto du plateau (fonction pure + test).
-- [ ] Corriger tous les bugs trouvés.
-- [ ] **Tests :** ajouter un test pour toute nouvelle logique (ex. shuffle).
+- [x] Blocage « aucun coup » : si ça arrive → « shuffle » auto du plateau (fonction pure + test).
+- [x] Corriger tous les bugs trouvés.
+- [x] **Tests :** ajouter un test pour toute nouvelle logique (ex. shuffle).
 
 **Test humain :** plusieurs runs feel fair, fun, difficulté qui monte ; aucun déséquilibre évident ; aucun blocage frustrant.
 
@@ -275,9 +275,9 @@
 
 **But :** tout livrer proprement avant la deadline (31 déc 15:00 UTC).
 
-- [ ] Checklist §6 du plan ; `npm test` + `npm run build` + `npm run smoke` verts.
-- [ ] Description en **anglais** + credits : police m6x11plus (Daniel Linssen), palette Steam Lords (Slynyrd), thanks soundza.com (optionnel).
-- [ ] `npm run zip` → `submission.zip` (index.html à la racine).
+- [x] Checklist §6 du plan ; `npm test` + `npm run build` + `npm run smoke` verts.
+- [x] Description en **anglais** + credits : police m6x11plus (Daniel Linssen), palette Steam Lords (Slynyrd), thanks soundza.com (optionnel).
+- [x] `npm run zip` → `submission.zip` (index.html à la racine).
 - [ ] Upload sur la jam page + cocher « This file will be played in the browser ».
 - [ ] Test en **navigation privée** (iframe itch) ; cocher les outils IA utilisés.
 - [ ] **Gel du code : 31 déc 09:00 UTC** (6 h avant) → après = corrections uniquement.
