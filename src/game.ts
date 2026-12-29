@@ -41,6 +41,7 @@ export class GameScene extends Phaser.Scene {
   private draftOpen = false;
   private draftObjects: Phaser.GameObjects.GameObject[] = [];
   private shieldText!: Phaser.GameObjects.Text;
+  private hint: Phaser.GameObjects.Text | null = null;
 
   preload(): void {
     loadTextures(this);
@@ -71,12 +72,19 @@ export class GameScene extends Phaser.Scene {
     this.pendingLevels = 0;
     this.draftOpen = false;
     this.draftObjects = [];
+    this.hint = null;
     this.waveTime = this.waveDuration();
 
     // Panneau de fond derrière les tuiles.
     const cx = BOARD_X + (COLS * TILE) / 2;
     const cy = BOARD_Y + (ROWS * TILE) / 2;
     this.add.rectangle(cx, cy, COLS * TILE + 16, ROWS * TILE + 16, PALETTE.plum).setStrokeStyle(4, OUTLINE);
+
+    // Hint première vague : au centre du plateau, disparaît au premier clear.
+    this.hint = this.add.text(this.scale.width / 2, BOARD_Y + (ROWS * TILE) / 2, 'TAP GROUPS', {
+      fontFamily: FONT_FAMILY, fontSize: '48px', color: css(TEXT),
+    }).setOrigin(0.5).setDepth(25).setAlpha(0.9);
+    this.tweens.add({ targets: this.hint, alpha: 0.35, duration: 500, yoyo: true, repeat: -1 });
 
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
@@ -170,6 +178,11 @@ export class GameScene extends Phaser.Scene {
     if (!res) {
       this.wobbleTile(x, y); // tap invalide : la tuile tremble au lieu du silence
       return;
+    }
+    if (this.hint) {
+      this.tweens.killTweensOf(this.hint);
+      this.hint.destroy();
+      this.hint = null;
     }
     this.sound.play('clear', { rate: 0.92 + Math.random() * 0.16 }); // légère variation par tap
     this.locked = true;

@@ -237,14 +237,14 @@
 
 ---
 
-## Point 9 — Menu + Game over (polish) ⬜
+## Point 9 — Menu + Game over (polish) ✅
 
 **But :** finaliser le flow.
 
-- [ ] `best.ts` : get/set du meilleur score (localStorage).
-- [ ] Menu : vrai titre + best score + « TAP TO START ».
-- [ ] Game over : score + best + « TAP TO RETRY ».
-- [ ] Hint « TAP GROUPS » sur la 1ʳᵉ vague (disparaît au premier clear).
+- [x] `best.ts` : get/set du meilleur score (localStorage).
+- [x] Menu : vrai titre + best score + « TAP TO START ».
+- [x] Game over : score + best + « TAP TO RETRY ».
+- [x] Hint « TAP GROUPS » sur la 1ʳᵉ vague (disparaît au premier clear).
 - [ ] **Tests :** get/set du best score (vitest).
 
 **Test humain :** flow complet menu → jeu → game over → retry ; best score persiste ; hint clair ; titre correct.
