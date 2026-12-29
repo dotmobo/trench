@@ -1,4 +1,4 @@
-// Logique pure du jeu « 10-Second Depths » — aucun import Phaser (testable avec vitest).
+// Logique pure du jeu « Trench » — aucun import Phaser (testable avec vitest).
 // Point 1 : modèle + cœur tap-clear + gravité. Point 2 : vague de 10 s (slamRow).
 // Point 3 : progression (score, XP, niveaux, combo). Point 4 : pierres + mines (chaînes).
 // Point 5 : mods/pouvoirs (draft roguelite) + bouclier.
@@ -84,6 +84,60 @@ export function newGrid(rng: Rng, filledRows: number = 4): Grid {
 
 // --- Détection de groupe ---
 
+export const RUSH_THRESHOLD = 10; // playtest 29/12 : à 5, le plateau trainait en zone morte (6-15 tuiles, petits taps épars).
+export const BOARD_CLEAR_BONUS = 500;
+
+/** Nb de tuiles cliquables (or compris ; pierre/mine exclues) — détection de vague RUSH. */
+export function countClearable(grid: Grid): number {
+  let n = 0;
+  for (const row of grid) for (const cell of row) if (cell && cell.kind === 'tile') n++;
+  return n;
+}
+
+/** Taille minimale d'un groupe pour qu'un tap soit valide. */
+export const MIN_GROUP = 3;
+
+/** Existe-t-il un coup valide (groupe connecté ≥ MIN_GROUP) ? */
+export function hasMoves(grid: Grid): boolean {
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const c = grid[y][x];
+      if (c && c.kind === 'tile' && findGroup(grid, x, y).length >= MIN_GROUP) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Permute les couleurs des tuiles en place (pierres/mines immobiles, or suivi de sa tuile).
+ * Retente jusqu'à 30 fois d'obtenir un coup possible ; sinon garde la dernière permutation
+ * (cas rarissime : multiset sans trinome possible — la vague suivante débloquera).
+ */
+export function shuffleGrid(grid: Grid, rng: Rng): void {
+  const positions: Array<[number, number]> = [];
+  const originals: Cell[] = [];
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const c = grid[y][x];
+      if (c && c.kind === 'tile') {
+        positions.push([x, y]);
+        originals.push(c);
+      }
+    }
+  }
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const shuffled = originals.slice();
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    positions.forEach(([x, y], i) => {
+      grid[y][x] = shuffled[i];
+    });
+    if (hasMoves(grid)) return;
+  }
+}
+
 /**
  * Flood fill 4-connecté des tuiles de même couleur (kind 'tile') depuis (x,y).
  * Renvoie [] si le départ est vide, pierre/mine, ou hors plateau.
@@ -155,7 +209,7 @@ export interface TapResult {
  */
 export function resolveTap(grid: Grid, x: number, y: number, mods: Mods = freshMods()): TapResult | null {
   const group = findGroup(grid, x, y);
-  if (group.length < 2) return null;
+  if (group.length < MIN_GROUP) return null;
   const groupColor = grid[y][x]!.color;
 
   const set = new Set<number>();
@@ -268,10 +322,20 @@ export function resolveTap(grid: Grid, x: number, y: number, mods: Mods = freshM
  * Bouclier : si overflow et `mods.shields > 0` → le bouclier est consommé, les 2 rangées
  * du haut sont vidées et `shieldUsed: true` (le run continue au lieu de mourir).
  */
-export function slamRow(grid: Grid, rng: Rng, mods?: Mods): { overflow: boolean; shieldUsed: boolean } {
-  const overflow = grid[0].some((c) => c !== null);
-  for (let y = 0; y < ROWS - 1; y++) grid[y] = grid[y + 1];
-  grid[ROWS - 1] = Array.from({ length: COLS }, () => spawnTile(rng, mods?.goldChance ?? 0));
+/** Rangées ajoutées par slam selon le niveau : min 2 (dense, anti-temps-mort) → 4 (L9+, plafond). */
+export function slamRowsForLevel(level: number): number {
+  return Math.max(2, Math.min(4, 1 + Math.floor(level / 3)));
+}
+
+export function slamRow(grid: Grid, rng: Rng, mods?: Mods, rows: number = 1): { overflow: boolean; shieldUsed: boolean } {
+  // Overflow détecté pendant la poussée, puis bouclier résolu UNE FOIS à la fin : on vide
+  // les 2 rangées du haut de l'état FINAL → le visuel « détruire les 2 du haut » correspond toujours.
+  let overflow = false;
+  for (let i = 0; i < rows; i++) {
+    if (grid[0].some((c) => c !== null)) overflow = true;
+    for (let y = 0; y < ROWS - 1; y++) grid[y] = grid[y + 1];
+    grid[ROWS - 1] = Array.from({ length: COLS }, () => spawnTile(rng, mods?.goldChance ?? 0));
+  }
   if (overflow && mods && mods.shields > 0) {
     mods.shields--;
     grid[0] = Array.from({ length: COLS }, () => null);
@@ -290,7 +354,7 @@ export function comboMult(chain: number): number {
 
 /** XP gagnée pour `n` tuiles retirées d'un coup (courbe quadratique). */
 export function xpForClear(n: number): number {
-  return Math.floor((n * n) / 2);
+  return n * 2; // linéaire : le quadratique (n²/2) faisait décoller les niveaux avec les chaines de mines.
 }
 
 /** XP nécessaire pour passer du niveau `level` au suivant. */
@@ -355,15 +419,15 @@ export interface UpgradeDef {
 /** Les 10 pouvoirs (texte EN — in-game). */
 export const UPGRADES: readonly UpgradeDef[] = [
   { id: 'stretch', name: 'STRETCH', desc: '+2s per wave', max: 3 },
-  { id: 'bomb', name: 'BOMB', desc: 'Clears explode 3x3 around tap', max: 2 },
+  { id: 'bomb', name: 'BOMB', desc: 'Clears explode 3x3 around tap', max: 1 },
   { id: 'paint', name: 'PAINT', desc: 'Repaints neighbors of the group', max: 2 },
   { id: 'combo', name: 'COMBO', desc: '+1.5s combo window', max: 3 },
-  { id: 'study', name: 'STUDY', desc: '+50% XP', max: 3 },
+  { id: 'study', name: 'STUDY', desc: '+50% XP', max: 2 },
   { id: 'treasure', name: 'TREASURE', desc: '+50% score', max: 3 },
   { id: 'cross', name: 'CROSS', desc: 'Clears row + column of tap', max: 1 },
-  { id: 'shield', name: 'SHIELD', desc: 'Survive one overflow', max: 3 },
+  { id: 'shield', name: 'SHIELD', desc: 'Survive one overflow', max: 2 },
   { id: 'gold', name: 'GOLD', desc: '10% gold tiles', max: 2 },
-  { id: 'dynamite', name: 'DYNAMITE', desc: 'Crumbling stones explode', max: 2 },
+  { id: 'dynamite', name: 'DYNAMITE', desc: 'Crumbling stones explode', max: 1 },
 ];
 
 /** Stacks possédés par pouvoir (0 au début d'un run). */

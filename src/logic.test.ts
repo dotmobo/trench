@@ -5,9 +5,13 @@ import {
   MAX_SCORE,
   newGrid,
   findGroup,
+  hasMoves,
+  shuffleGrid,
   applyGravity,
   resolveTap,
   slamRow,
+  slamRowsForLevel,
+  countClearable,
   comboMult,
   xpForClear,
   xpNeeded,
@@ -131,18 +135,18 @@ describe('applyGravity', () => {
 // --- resolveTap ---
 
 describe('resolveTap', () => {
-  it('retire un groupe ≥2 et fait tomber les tuiles au-dessus', () => {
-    const grid = gridFrom(['2.....', '0.....', '0.....']);
+  it('retire un groupe ≥3 et fait tomber les tuiles au-dessus', () => {
+    const grid = gridFrom(['2.....', '0.....', '0.....', '0.....']);
     const res = resolveTap(grid, 0, 7);
     expect(res).not.toBeNull();
-    expect(res!.removed.length).toBe(2);
+    expect(res!.removed.length).toBe(3);
     expect(grid[7][0]?.color).toBe(2);
     expect(grid[6][0]).toBeNull();
     expect(grid[5][0]).toBeNull();
   });
 
-  it('renvoie null (grille inchangée) si le groupe fait < 2', () => {
-    const grid = gridFrom(['1.....']);
+  it('renvoie null (grille inchangée) si le groupe fait < 3', () => {
+    const grid = gridFrom(['00....']);
     const before = JSON.stringify(grid);
     expect(resolveTap(grid, 0, 7)).toBeNull();
     expect(JSON.stringify(grid)).toBe(before);
@@ -190,9 +194,10 @@ describe('comboMult', () => {
 describe('xpForClear', () => {
   it('courbe quadratique floor(n²/2)', () => {
     expect(xpForClear(0)).toBe(0);
-    expect(xpForClear(2)).toBe(2);
+    expect(xpForClear(2)).toBe(4);
     expect(xpForClear(4)).toBe(8);
-    expect(xpForClear(8)).toBe(32);
+    expect(xpForClear(8)).toBe(16);
+    expect(xpForClear(20)).toBe(40); // une chaine de mines ne fait plus décoller les niveaux
   });
 });
 
@@ -261,10 +266,11 @@ describe('resolveTap — chaîne pierres/mines', () => {
     }
     grid[4][0] = t(0);
     grid[4][1] = t(0);
+    grid[4][2] = t(0);
     const res = resolveTap(grid, 0, 4);
     expect(res!.mines).toBe(18);
-    expect(res!.tiles).toBe(2);
-    expect(res!.removed.length).toBe(20);
+    expect(res!.tiles).toBe(3);
+    expect(res!.removed.length).toBe(21);
   });
 });
 
@@ -331,8 +337,8 @@ describe('UPGRADES + applyUpgrade', () => {
     expect(UPGRADES.length).toBe(10);
     expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(10);
     const expected: Record<UpgradeId, number> = {
-      stretch: 3, bomb: 2, paint: 2, combo: 3, study: 3,
-      treasure: 3, cross: 1, shield: 3, gold: 2, dynamite: 2,
+      stretch: 3, bomb: 1, paint: 2, combo: 3, study: 2,
+      treasure: 3, cross: 1, shield: 2, gold: 2, dynamite: 1,
     };
     for (const u of UPGRADES) expect(u.max).toBe(expected[u.id]);
   });
@@ -362,10 +368,10 @@ describe('draft', () => {
   it('exclut les pouvoirs maxés', () => {
     const owned = freshOwned();
     owned['cross'] = 1;
-    owned['bomb'] = 2;
+    owned['bomb'] = 1;
     owned['paint'] = 2;
     owned['gold'] = 2;
-    owned['dynamite'] = 2;
+    owned['dynamite'] = 1;
     const ids = draft(seededRng(9), owned, 3);
     expect(ids.length).toBe(3);
     for (const id of ids) expect(['cross', 'bomb', 'paint', 'gold', 'dynamite']).not.toContain(id);
@@ -377,7 +383,7 @@ describe('draft', () => {
     for (const u of UPGRADES) if (u.id !== 'stretch' && u.id !== 'bomb') owned[u.id] = u.max;
     expect(draft(seededRng(1), owned, 3).length).toBe(2);
     owned['stretch'] = 3;
-    owned['bomb'] = 2;
+    owned['bomb'] = 1;
     expect(draft(seededRng(1), owned, 3)).toEqual([]);
   });
 });
@@ -394,7 +400,7 @@ describe('resolveTap — mods (point 5)', () => {
   });
 
   it('cross : retire la ligne + la colonne du tap', () => {
-    const grid = gridFrom(['3.....', '0.....', '012...']);
+    const grid = gridFrom(['0.....', '0.....', '012...']);
     const mods = freshMods();
     mods.cross = 1;
     const res = resolveTap(grid, 0, 7, mods);
@@ -402,11 +408,11 @@ describe('resolveTap — mods (point 5)', () => {
   });
 
   it('paint (rayon 1) : recolorie les voisines orthogonales du groupe', () => {
-    const grid = gridFrom(['1.....', '00....']);
+    const grid = gridFrom(['1.....', '00....', '0.....']);
     const mods = freshMods();
     mods.paintRadius = 1;
     const res = resolveTap(grid, 0, 7, mods);
-    expect(res!.painted).toEqual([{ x: 0, y: 6, color: 0, gold: false }]);
+    expect(res!.painted).toEqual([{ x: 0, y: 5, color: 0, gold: false }]);
     expect(grid[7][0]?.color).toBe(0); // la tuile peinte est tombée en bas
   });
 
@@ -422,11 +428,11 @@ describe('resolveTap — mods (point 5)', () => {
   });
 
   it('gold : les tuiles or sont comptées', () => {
-    const grid = gridFrom(['00....']);
+    const grid = gridFrom(['0.....', '00....']);
     grid[7][0] = { color: 0, kind: 'tile', gold: true };
     const res = resolveTap(grid, 0, 7);
     expect(res!.golds).toBe(1);
-    expect(res!.tiles).toBe(2);
+    expect(res!.tiles).toBe(3);
   });
 });
 
@@ -483,5 +489,100 @@ describe('spawn gold (point 5)', () => {
     }
     expect(golds / cells).toBeGreaterThan(0.3);
     expect(golds / cells).toBeLessThan(0.7);
+  });
+});
+describe('countClearable', () => {
+  it('plateau vide → 0', () => {
+    expect(countClearable(gridFrom([]))).toBe(0);
+  });
+
+  it('compte les tuiles, exclut pierre et mine', () => {
+    // 0, 1, 2, 3 = tuiles ; S = pierre ; M = mine → 4 cliquables
+    expect(countClearable(gridFrom(['0S1M23']))).toBe(4);
+  });
+
+  it('compte la tuile dorée', () => {
+    const g = gridFrom(['.....S']);
+    g[ROWS - 1][4] = { color: 1, kind: 'tile', gold: true };
+    expect(countClearable(g)).toBe(1);
+  });
+});
+
+describe('hasMoves', () => {
+  it('false sur plateau vide', () => {
+    expect(hasMoves(gridFrom([]))).toBe(false);
+  });
+
+  it('false si seulement des paires (MIN_GROUP = 3)', () => {
+    expect(hasMoves(gridFrom(['001122']))).toBe(false);
+  });
+
+  it('true si un groupe de 3 existe', () => {
+    expect(hasMoves(gridFrom(['000111']))).toBe(true);
+  });
+
+  it('pierre et mine ne créent pas de coup', () => {
+    expect(hasMoves(gridFrom(['0S0M0M']))).toBe(false);
+  });
+});
+
+describe('shuffleGrid', () => {
+  it('permute les tuiles sans toucher pierres/mines, multiset de couleurs préservé', () => {
+    const g = gridFrom(['SS....', '001122']);
+    const before = g[ROWS - 1].map((c) => c?.color).sort();
+    shuffleGrid(g, seededRng(7));
+    const after = g[ROWS - 1].map((c) => c?.color).sort();
+    expect(after).toEqual(before);
+    expect(g[ROWS - 2][0]?.kind).toBe('stone');
+    expect(g[ROWS - 2][1]?.kind).toBe('stone');
+  });
+
+  it('garantit un coup possible quand le multiset le permet', () => {
+    const g = gridFrom(['001100', '110011']);
+    shuffleGrid(g, seededRng(3));
+    expect(hasMoves(g)).toBe(true);
+  });
+});
+
+describe('slamRowsForLevel', () => {
+  it('min 2 rangées (dense), 3 à L6-8, 4 à L9+ (plafonné)', () => {
+    expect(slamRowsForLevel(1)).toBe(2);
+    expect(slamRowsForLevel(2)).toBe(2);
+    expect(slamRowsForLevel(5)).toBe(2);
+    expect(slamRowsForLevel(6)).toBe(3);
+    expect(slamRowsForLevel(8)).toBe(3);
+    expect(slamRowsForLevel(9)).toBe(4);
+    expect(slamRowsForLevel(20)).toBe(4);
+  });
+});
+
+describe('slamRow — multi-rangées', () => {
+  it('2 rangées : la tuile existante monte de 2, deux nouvelles rangées en bas', () => {
+    const grid = gridFrom(['0.....']);
+    slamRow(grid, seededRng(5), undefined, 2);
+    expect(grid[5][0]?.color).toBe(0);
+    expect(grid[6].some((c) => c !== null)).toBe(true);
+    expect(grid[7].some((c) => c !== null)).toBe(true);
+  });
+
+  it('bouclier + 2 rangées : un seul overflow absorbé, une seule charge consommée', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    grid[0][0] = t(1);
+    const mods = freshMods();
+    mods.shields = 1;
+    const res = slamRow(grid, seededRng(5), mods, 2);
+    expect(res.shieldUsed).toBe(true);
+    expect(res.overflow).toBe(false);
+    expect(mods.shields).toBe(0);
+    expect(grid[0][0]).toBeNull();
+    expect(grid[1][0]).toBeNull();
+  });
+
+  it('2 rangées sans bouclier avec le haut occupé : overflow=true', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    grid[0][0] = t(1);
+    const res = slamRow(grid, seededRng(5), undefined, 2);
+    expect(res.overflow).toBe(true);
+    expect(res.shieldUsed).toBe(false);
   });
 });

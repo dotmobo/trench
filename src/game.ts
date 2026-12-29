@@ -3,7 +3,7 @@ import { SCENES } from './scenes';
 import { fadeTo } from './transitions';
 import { FONT_FAMILY } from './font';
 import { PALETTE, OUTLINE, TEXT, TEXT_DIM, css } from './palette';
-import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, xpForClear, xpNeeded, scoreForClear, freshMods, freshOwned, applyUpgrade, draft, UPGRADES, type Grid, type Cell, type TapResult, type Mods, type UpgradeId } from './logic';
+import { COLS, ROWS, WAVE_SECONDS, newGrid, resolveTap, slamRow, slamRowsForLevel, countClearable, hasMoves, shuffleGrid, RUSH_THRESHOLD, BOARD_CLEAR_BONUS, xpForClear, xpNeeded, scoreForClear, freshMods, freshOwned, applyUpgrade, draft, UPGRADES, type Grid, type Cell, type TapResult, type Mods, type UpgradeId } from './logic';
 import { TILE, BOARD_X, BOARD_Y, cellPos, tileKey, loadTextures } from './board';
 
 type TileImg = Phaser.GameObjects.Image;
@@ -40,7 +40,8 @@ export class GameScene extends Phaser.Scene {
   private pendingLevels = 0;
   private draftOpen = false;
   private draftObjects: Phaser.GameObjects.GameObject[] = [];
-  private shieldText!: Phaser.GameObjects.Text;
+  private rushPending = false;
+  private powerBar: Phaser.GameObjects.GameObject[] = [];
   private hint: Phaser.GameObjects.Text | null = null;
 
   preload(): void {
@@ -56,7 +57,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.grid = newGrid(Math.random, 4);
+    this.grid = newGrid(Math.random, 5);
     this.tiles = [];
     this.locked = false;
     this.dead = false;
@@ -72,6 +73,8 @@ export class GameScene extends Phaser.Scene {
     this.pendingLevels = 0;
     this.draftOpen = false;
     this.draftObjects = [];
+    this.rushPending = false;
+    this.powerBar = [];
     this.hint = null;
     this.waveTime = this.waveDuration();
 
@@ -110,9 +113,7 @@ export class GameScene extends Phaser.Scene {
     this.comboText = this.add.text(this.scale.width / 2, 255, '', {
       fontFamily: FONT_FAMILY, fontSize: '44px', color: css(PALETTE.sand),
     }).setOrigin(0.5).setVisible(false);
-    this.shieldText = this.add.text(30, 1235, '', {
-      fontFamily: FONT_FAMILY, fontSize: '24px', color: css(TEXT_DIM),
-    }).setOrigin(0, 0.5);
+    this.refreshPowerBar();
 
     this.input.on('pointerdown', this.onTap, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupInput, this);
@@ -137,11 +138,14 @@ export class GameScene extends Phaser.Scene {
       this.lastSecond = sec;
       this.countdownText.setText(String(sec));
       this.countdownText.setColor(sec <= 3 ? css(PALETTE.rust) : css(TEXT));
-      this.countdownText.setScale(1.3);
+      this.countdownText.setScale(sec <= 3 ? 1.7 : 1.3); // ≤ 3 s : pulse plus gros, la vague arrive
       this.tweens.add({ targets: this.countdownText, scale: 1, duration: 180, ease: 'Cubic.easeOut' });
     }
 
     if (this.waveTime <= 0 && !this.slamming) this.slam();
+
+    // Anti-temps-mort : plateau quasi vide → la vague monte d'elle-même, sans tap requis.
+    this.maybeRush();
   }
 
   // --- Saisie tuiles (point 1) ---
@@ -189,6 +193,8 @@ export class GameScene extends Phaser.Scene {
     this.awardClear(res, cellPos(x, y));
     this.clearVisual(res.removed);
     this.paintVisual(res.painted);
+    this.maybeRush();
+    this.ensureMoves();
   }
 
   private clearVisual(removed: Array<[number, number]>): void {
@@ -214,7 +220,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (mines > 0) this.cameras.main.shake(160, 0.004 + 0.004 * mines);
     this.time.delayedCall(140, () => this.dropVisual());
-    this.time.delayedCall(360, () => { this.locked = false; });
+    this.time.delayedCall(150, () => { this.locked = false; }); // tap possible dès la fondu (grille déjà à jour,cf resolveTap)
   }
 
   /** Repositionne les tuiles survivantes vers le bas (mimique applyGravity, avec animation). */
@@ -227,6 +233,8 @@ export class GameScene extends Phaser.Scene {
       col.forEach((img, i) => {
         const ny = ROWS - count + i;
         img.setData('gy', ny);
+        this.tweens.killTweensOf(img); // la chute précédente (pas finie) cède la place, pas de tween qui se battent
+        img.setScale(1).setAlpha(1); // killTweensOf peut figer un pulse (Paint) en cours → tuile bloquée grossie ; une tuile vivante est toujours 1/1
         this.tweens.add({ targets: img, y: cellPos(x, ny).y, duration: 200, ease: 'Cubic.easeIn' });
       });
     }
@@ -242,8 +250,8 @@ export class GameScene extends Phaser.Scene {
     const gained = scoreForClear(res.tiles, res.stones, res.golds, this.chain, this.mods.scoreMult);
     this.score += gained;
 
-    // L'XP compte toutes les cellules retirées (chaînes comprises) — à calibrer au point 10.
-    this.xp += Math.floor(xpForClear(res.removed.length) * this.mods.xpMult);
+    // L'XP ne compte que les tuiles de couleur : les chaines de mines/pierres ne doivent pas faire décoller les niveaux.
+    this.xp += Math.floor(xpForClear(res.tiles) * this.mods.xpMult);
     let ups = 0;
     while (this.xp >= xpNeeded(this.level)) {
       this.xp -= xpNeeded(this.level);
@@ -289,7 +297,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private waveDuration(): number {
-    return WAVE_SECONDS + this.mods.waveBonus;
+    // Les 10 s sont LE rituel du jeu (thème) : la vague revient toujours à ~10 s.
+    // La pression monte via la TAILLE des rangées (slamRowsForLevel), pas la vitesse.
+    // Seul le draft (waveBonus) peut encore ajuster ce rythme ; plancher 4 s par sécurité.
+    return Math.max(4, WAVE_SECONDS + this.mods.waveBonus);
   }
 
   /** Overlay de draft : 3 cartes, timer gelé ; un tap applique le pouvoir. */
@@ -336,7 +347,7 @@ export class GameScene extends Phaser.Scene {
     this.owned[id]++;
     this.pendingLevels--;
     this.closeDraft();
-    this.refreshShieldHud();
+    this.refreshPowerBar();
     this.time.delayedCall(100, () => { this.locked = false; });
     if (this.pendingLevels > 0) this.openDraft();
   }
@@ -348,11 +359,26 @@ export class GameScene extends Phaser.Scene {
       this.draftOpen = false;
       // Mini-grace à la reprise : pas de slam immédiat.
       this.waveTime = Math.max(this.waveTime, 1.5);
+      this.maybeRush(); // plateau vide → la RUSH prend le relais (écrase la grace)
     }
   }
 
-  private refreshShieldHud(): void {
-    this.shieldText.setText(this.mods.shields > 0 ? `SHIELD x${this.mods.shields}` : '');
+  /** Barre du bas : pouvoirs pris (ordre fixe UPGRADES), icône ×0.5 + niveau ; le bouclier affiche ses charges restantes. */
+  private refreshPowerBar(): void {
+    for (const o of this.powerBar) o.destroy();
+    this.powerBar = [];
+    const owned = UPGRADES.filter((u) => this.owned[u.id] > 0);
+    const step = 68;
+    const x0 = this.scale.width / 2 - ((owned.length - 1) * step) / 2;
+    owned.forEach((u, i) => {
+      const x = x0 + i * step;
+      this.powerBar.push(
+        this.add.image(x, 1160, `ic_${u.id}`).setScale(0.5),
+        this.add.text(x, 1202, u.id === 'shield' ? `x${this.mods.shields}` : `LV ${this.owned[u.id]}`, {
+          fontFamily: FONT_FAMILY, fontSize: '20px', color: css(TEXT_DIM),
+        }).setOrigin(0.5),
+      );
+    });
   }
 
   /** Recolorie les tuiles peintes (Paint) avec un petit pulse. */
@@ -379,25 +405,56 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Plateau presque vide → bonus BOARD CLEAR + vague immédiate.
+   * Plus de temps mort : clear vite = slams rapides = plateau sous pression.
+   */
+  private maybeRush(): void {
+    if (this.dead || this.draftOpen || this.slamming || this.rushPending) return;
+    if (countClearable(this.grid) > RUSH_THRESHOLD) return;
+    this.rushPending = true;
+    this.score += BOARD_CLEAR_BONUS;
+    this.scoreText.setText(`SCORE ${this.score}`);
+    this.flashMessage(`BOARD CLEAR +${BOARD_CLEAR_BONUS}`, PALETTE.sand);
+    this.waveTime = 0.7; // le compte à rebours affiche « 1 », puis slam() reprend la main (timer reseté à la fin)
+  }
+
+  /** Plus aucun coup possible → permutation des couleurs sur place (fin du temps mort). */
+  private ensureMoves(): void {
+    if (this.dead || this.draftOpen || this.rushPending) return;
+    if (countClearable(this.grid) === 0 || hasMoves(this.grid)) return;
+    shuffleGrid(this.grid, Math.random);
+    for (const t of this.tiles) {
+      const gx = t.getData('gx') as number;
+      const gy = t.getData('gy') as number;
+      const cell = this.grid[gy][gx];
+      if (cell) t.setTexture(tileKey(cell));
+    }
+    this.flashMessage('SHUFFLE !', PALETTE.teal);
+  }
+
   // --- Vague de 10 s (point 2) ---
 
   private slam(): void {
-    const { overflow, shieldUsed } = slamRow(this.grid, Math.random, this.mods);
+    // Tous les slams (vague OU RUSH anticipée) grossissent avec le niveau : la RUSH
+    // n'est pas un événement à part, c'est la même vague — juste plus tôt.
+    const rows = slamRowsForLevel(this.level);
+    const { overflow, shieldUsed } = slamRow(this.grid, Math.random, this.mods, rows);
     this.slamming = true;
     this.sound.play('slam');
 
     if (shieldUsed) {
       this.cameras.main.flash(200, 0xc0, 0xd1, 0xcc);
       this.flashMessage('SHIELD !', PALETTE.teal);
-      this.refreshShieldHud();
+      this.refreshPowerBar();
     }
 
-    // Les tuiles existantes montent d'une rangée ; si le bouclier a sauvé le run,
+    // Les tuiles existantes montent de `rows` rangées ; si le bouclier a sauvé le run,
     // celles qui finissent dans les 2 rangées du haut sont détruites.
     for (const tile of this.tiles) {
       const gx = tile.getData('gx') as number;
       const gy = tile.getData('gy') as number;
-      const ny = gy - 1;
+      const ny = gy - rows;
       if (shieldUsed && ny <= 1) {
         this.tiles = this.tiles.filter((t) => t !== tile);
         tile.destroy();
@@ -410,28 +467,33 @@ export class GameScene extends Phaser.Scene {
       // ny < 0 : poussée hors plateau (overflow) → mort juste après.
     }
 
-    // La nouvelle rangée du bas glisse depuis sous l'écran.
-    for (let x = 0; x < COLS; x++) {
-      const cell = this.grid[ROWS - 1][x];
-      if (cell) {
-        const p = cellPos(x, ROWS - 1);
-        const img = this.add.image(p.x, p.y + TILE, tileKey(cell));
-        img.setData('gx', x);
-        img.setData('gy', ROWS - 1);
-        this.tiles.push(img);
-        this.tweens.add({ targets: img, y: p.y, duration: 200, ease: 'Cubic.easeOut' });
+    // Les nouvelles rangées glissent depuis sous l'écran, décalées les unes des autres.
+    for (let r = 0; r < rows; r++) {
+      const gy = ROWS - 1 - r;
+      for (let x = 0; x < COLS; x++) {
+        const cell = this.grid[gy][x];
+        if (cell) {
+          const p = cellPos(x, gy);
+          const img = this.add.image(p.x, p.y + TILE * (r + 1), tileKey(cell));
+          img.setData('gx', x);
+          img.setData('gy', gy);
+          this.tiles.push(img);
+          this.tweens.add({ targets: img, y: p.y, duration: 200, delay: r * 90, ease: 'Cubic.easeOut' });
+        }
       }
     }
 
-    this.cameras.main.shake(150, 0.008);
+    this.cameras.main.shake(150, 0.004 + 0.004 * rows); // plus de rangées = secousse plus forte
 
-    this.time.delayedCall(220, () => {
+    this.time.delayedCall(220 + (rows - 1) * 90, () => {
       if (overflow) {
         this.die();
       } else {
         this.waveTime = this.waveDuration();
         this.lastSecond = -1;
         this.slamming = false;
+        this.rushPending = false;
+        this.ensureMoves(); // l'auto-RUSH (plateau ≤ seuil) est géré par update(), pas ici
       }
     });
   }

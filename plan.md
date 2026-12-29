@@ -55,7 +55,7 @@
 - Prix « Best use of the theme » ($125) : **Theme Following score** → le thème doit être évident et central, pas décoratif.
 - Sponsors : Meshy (3D) offre Premium aux 3 premiers ; Nimble Fox / FinalForge / Quadcode ont des prix propres → cocher les outils IA Used dans la soumission.
 
-## 4. Concept de jeu — « 10-Second Depths » (roguelite de tuiles)
+## 4. Concept de jeu — « Trench » (roguelite de tuiles)
 
 **Thème : « 10 Seconds »** — un round/une vie/un niveau dure 10 s, ou quelque chose d'important arrive toutes les 10 s. « Race the clock, loop it, stretch it or break it. » Jugement : Theme Following + Fun + Visual Appeal à poids égaux.
 
@@ -99,11 +99,11 @@
 **Audio :** Soundza (pop clear, slam rangée, level-up, combo).
 **Boucle :** menu → jeu → mort → score → retry immédiat. **Run pur + score**, pas de méta-progression pour l'instant (gardée pour plus tard).
 
-**Texte & titre :** texte en jeu en **anglais** (jam internationale, public itch.io ; menu déjà EN). Titre : « 10-Second Depths » (changeable avant le pass art — « 10-Second Rush » colle aussi).
+**Texte & titre :** texte en jeu en **anglais** (jam internationale, public itch.io ; menu déjà EN). Titre : « Trench » (décidé après playtest — « 10 » retirem du titre pour se démarquer des concurrents du jam).
 
 **Points de surveillance (playtest, non bloquants) :**
 1. **Lisibilité des couleurs** — Steam Lords est sombre/terreuse ; rust vs indigo (2 tuiles foncées) peut se confondre + risque daltonien. → Si trop proche au playtest : changer de couleur de palette ou ajouter un petit symbole par couleur.
-2. **Blocage « aucun coup »** — avec la règle « groupe 2+ », il est rare mais possible qu'aucune paire de même couleur n'existe → joueur bloqué. → Si ça arrive : « shuffle » auto du plateau (fonction pure ~15 lignes), gardé en réserve (pas dans le v1).
+2. **Blocage « aucun coup »** — règle passée à « groupe 3+ » au point 10 ; shuffle auto du plateau implémenté (`shuffleGrid` + `hasMoves`, testés) → plus de blocage.
 3. **Rythme des premiers niveaux** — la courbe XP pourrait empiler 2-3 level-ups dans les 20 premières s → trop de pauses. → Étaler les premiers niveaux + hint « TAP GROUPS » sur la 1ʳᵉ vague (obvious dès la seconde = critère de jugement).
 
 ## 5. Découpage du temps (48h)

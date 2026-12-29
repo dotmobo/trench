@@ -1,4 +1,4 @@
-# TODO détaillée — « 10-Second Depths »
+# TODO détaillée — « Trench »
 
 > **Workflow (strict) :** on déroule les points **dans l'ordre**, un à un.
 > Après chaque point : **tests unitaires** (`npm test`) verts **+ test humain** (tu joues sur `npm run dev`) validé → **commit** → point suivant.

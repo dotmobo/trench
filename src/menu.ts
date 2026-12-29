@@ -11,8 +11,8 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     const { width: W, height: H } = this.scale;
 
-    this.add.text(W / 2, H / 2 - 160, '10-SECOND\nDEPTHS', {
-      fontFamily: FONT_FAMILY, fontSize: '72px', color: css(TEXT), align: 'center',
+    this.add.text(W / 2, H / 2 - 160, 'TRENCH', {
+      fontFamily: FONT_FAMILY, fontSize: '88px', color: css(TEXT), align: 'center',
     }).setOrigin(0.5);
 
     const best = getBest();
