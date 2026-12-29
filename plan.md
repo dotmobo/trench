@@ -62,7 +62,8 @@
 **Cœur gameplay :**
 - Grille portrait (~6×8 tuiles, calibré en playtest) de tuiles colorées (palette Steam Lords).
 - **Tap** un groupe de tuiles de même couleur adjacentes (2+) → il explose, celles au-dessus tombent (gravité).
-- **Toutes les 10 s** : une rangée slampe en bas (gros compte à rebours 10→0). Débordement en haut → mort → fin du run.
+- **Toutes les 10 s** : une vague slampe en bas (gros compte à rebours 10→0). Débordement en haut → mort → fin du run.
+- **RUSH (Accélérateur)** : Une ligne rouge indique la zone de survie. Si le sommet de la pile descend sous cette ligne, la vague est déclenchée immédiatement pour maintenir le rythme.
 - Score = survie + gros clears + combos.
 
 **Tuiles spéciales (dès le départ) :**

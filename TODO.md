@@ -258,7 +258,8 @@
 **But :** jouer pour de vrai, calibrer, rule les points de surveillance du plan.
 
 - [ ] Plusieurs runs complets ; calibrer : taille plateau, taux spawn (pierre/mine/or), courbe XP, fenêtre combo, équilibrage des pouvoirs.
-- [ ] **Pacing (discuté le 29/12) :** « temps morts » quand le plateau est vidé → envisager vague RUSH (slam immédiat + bonus BOARD CLEAR) et/ou départ plus dense (4→5 rangées). Décider avec les données de playtest. XP : courbe ralentie le 29/12 (20+10×L, au lieu de 8+6×L — level-ups trop vite, drafts empilés) ; revalider en playtest, ajuster si besoin.
+- [x] **Slam & RUSH** : Refonte du système de vague. Plus de bonus RUSH, mais accélérateur automatique basé sur la hauteur de la pile (indiqué par une ligne rouge) pour supprimer les temps morts sans briser le mur final.
+
 - [ ] Lisibilité des couleurs : si rust/indigo se confondent → changer de couleur ou ajouter un symbole par couleur.
 - [ ] Blocage « aucun coup » : si ça arrive → « shuffle » auto du plateau (fonction pure + test).
 - [ ] Corriger tous les bugs trouvés.
