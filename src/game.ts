@@ -359,6 +359,7 @@ export class GameScene extends Phaser.Scene {
         fontFamily: FONT_FAMILY, fontSize: '64px', color: css(PALETTE.sand),
       }).setOrigin(0.5).setDepth(31),
     ];
+    this.draftObjects = objs; // enregistré tout de suite : closeDraft doit pouvoir détruire l'overlay même sans carte proposée
     if (ids.length === 0) {
       // Tous les pouvoirs sont maxés : on relance sans carte.
       this.pendingLevels = 0;
@@ -383,7 +384,6 @@ export class GameScene extends Phaser.Scene {
       card.on('pointerdown', () => this.pickUpgrade(id));
       objs.push(card, icon, name, lvl, desc);
     });
-    this.draftObjects = objs;
   }
 
   private pickUpgrade(id: UpgradeId): void {

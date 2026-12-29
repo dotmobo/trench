@@ -63,10 +63,31 @@ for (let i = 0; i < 6; i++) {
   const issues = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
   if (issues.length) syncIssues.push('clear ' + i + ': ' + issues.join(', '));
 }
+// Si un level-up a ouvert un draft en cours de boucle : simuler le choix du joueur pour le fermer.
+// Sinon le timer de vague reste gelé (draftOpen) et la vague ci-dessous ne slaamerait jamais — régression creuse.
+await page.evaluate(() => {
+  const s = window.__scene;
+  if (s && s.draftOpen) { s.pendingLevels = 1; s.pickUpgrade('combo'); }
+});
+await new Promise((r) => setTimeout(r, 300)); // déverrouillage de pickUpgrade (100 ms)
 await page.evaluate(() => window.__scene && window.__scene.forceWave());
 await new Promise((r) => setTimeout(r, 900)); // animation du slam
 const waveIssues = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
 if (waveIssues.length) syncIssues.push('vague: ' + waveIssues.join(', '));
+
+// Regression : upgrades tous maxés -> un level-up ne doit pas laisser l'overlay "LEVEL UP !" à l'écran
+await page.evaluate(() => {
+  const s = window.__scene;
+  for (const k of Object.keys(s.owned)) s.owned[k] = 99;
+  s.pendingLevels = 1;
+  s.openDraft();
+});
+await new Promise((r) => setTimeout(r, 200));
+const stuckOverlay = await page.evaluate(() => {
+  const s = window.__scene;
+  return s.draftOpen || s.children.list.some((o) => o.text === 'LEVEL UP !');
+});
+if (stuckOverlay) syncIssues.push('overlay level-up bloque (upgrades maxes)');
 
 await page.screenshot({ path: 'smoke.png' });
 await browser.close();
