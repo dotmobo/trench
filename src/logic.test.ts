@@ -11,6 +11,7 @@ import {
   resolveTap,
   slamRow,
   slamRowsForLevel,
+  stackHeight,
   countClearable,
   comboMult,
   xpForClear,
@@ -208,10 +209,10 @@ describe('xpForClear', () => {
 });
 
 describe('xpNeeded', () => {
-  it('courbe croissante 8 + 6×level', () => {
-    expect(xpNeeded(0)).toBe(20);
-    expect(xpNeeded(1)).toBe(30);
-    expect(xpNeeded(2)).toBe(40);
+  it('courbe croissante 100 + 50×level', () => {
+    expect(xpNeeded(0)).toBe(100);
+    expect(xpNeeded(1)).toBe(150);
+    expect(xpNeeded(2)).toBe(200);
     expect(xpNeeded(5)).toBeGreaterThan(xpNeeded(4));
   });
 });
@@ -327,7 +328,6 @@ describe('freshMods', () => {
     const m = freshMods();
     expect(m.xpMult).toBe(1);
     expect(m.scoreMult).toBe(1);
-    expect(m.waveBonus).toBe(0);
     expect(m.bombRadius).toBe(0);
     expect(m.paintRadius).toBe(0);
     expect(m.comboBonus).toBe(0);
@@ -339,11 +339,11 @@ describe('freshMods', () => {
 });
 
 describe('UPGRADES + applyUpgrade', () => {
-  it('10 pouvoirs, ids uniques, max conformes au design', () => {
-    expect(UPGRADES.length).toBe(10);
-    expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(10);
+  it('9 pouvoirs, ids uniques, max conformes au design', () => {
+    expect(UPGRADES.length).toBe(9);
+    expect(new Set(UPGRADES.map((u) => u.id)).size).toBe(9);
     const expected: Record<UpgradeId, number> = {
-      stretch: 3, bomb: 1, paint: 2, combo: 3, study: 2,
+      bomb: 1, paint: 2, combo: 3, study: 2,
       treasure: 3, cross: 1, shield: 2, gold: 2, dynamite: 1,
     };
     for (const u of UPGRADES) expect(u.max).toBe(expected[u.id]);
@@ -351,7 +351,6 @@ describe('UPGRADES + applyUpgrade', () => {
 
   it('chaque id modifie le champ attendu', () => {
     const m = freshMods();
-    applyUpgrade(m, 'stretch'); expect(m.waveBonus).toBe(2);
     applyUpgrade(m, 'bomb'); expect(m.bombRadius).toBe(1);
     applyUpgrade(m, 'paint'); expect(m.paintRadius).toBe(1);
     applyUpgrade(m, 'combo'); expect(m.comboBonus).toBe(1.5);
@@ -386,9 +385,8 @@ describe('draft', () => {
 
   it('pool < 3 → moins de cartes ; pool vide → []', () => {
     const owned = freshOwned();
-    for (const u of UPGRADES) if (u.id !== 'stretch' && u.id !== 'bomb') owned[u.id] = u.max;
-    expect(draft(seededRng(1), owned, 3).length).toBe(2);
-    owned['stretch'] = 3;
+    for (const u of UPGRADES) if (u.id !== 'bomb') owned[u.id] = u.max;
+    expect(draft(seededRng(1), owned, 3).length).toBe(1);
     owned['bomb'] = 1;
     expect(draft(seededRng(1), owned, 3)).toEqual([]);
   });
@@ -547,6 +545,28 @@ describe('shuffleGrid', () => {
     const g = gridFrom(['001100', '110011']);
     shuffleGrid(g, seededRng(3));
     expect(hasMoves(g)).toBe(true);
+  });
+});
+
+describe('stackHeight', () => {
+  it('grille vide → 0 ; pleine → ROWS', () => {
+    expect(stackHeight(gridFrom([]))).toBe(0);
+    expect(stackHeight(gridFrom(Array(ROWS).fill('012345')))).toBe(ROWS);
+  });
+
+  it('n rangées en bas → hauteur n', () => {
+    expect(stackHeight(gridFrom(['012345']))).toBe(1);
+    expect(stackHeight(gridFrom(['012345', '123450', '012345']))).toBe(3);
+  });
+
+  it('pierre et mine comptent dans la hauteur', () => {
+    expect(stackHeight(gridFrom(['S1M345', '012345']))).toBe(2);
+  });
+
+  it('après gravité : les trous se comblent → hauteur compactée', () => {
+    const g = gridFrom(['......', '012345', '......', '012345']);
+    applyGravity(g);
+    expect(stackHeight(g)).toBe(2);
   });
 });
 

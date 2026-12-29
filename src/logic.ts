@@ -85,10 +85,16 @@ export function newGrid(rng: Rng, filledRows: number = 4): Grid {
 
 // --- Détection de groupe ---
 
-export const RUSH_THRESHOLD = 10; // playtest 29/12 : à 5, le plateau trainait en zone morte (6-15 tuiles, petits taps épars).
-export const BOARD_CLEAR_BONUS = 500;
+/** Calcule la hauteur réelle de la pile (nombre de rangées occupées en partant du bas). */
+export function stackHeight(grid: Grid): number {
+  for (let y = 0; y < ROWS; y++) {
+    if (grid[y].some((c) => c !== null)) return ROWS - y;
+  }
+  return 0;
+}
 
-/** Nb de tuiles cliquables (or compris ; pierre/mine exclues) — détection de vague RUSH. */
+
+/** Nb de tuiles cliquables (or compris ; pierre/mine exclues) — détection de blocage (shuffle). */
 export function countClearable(grid: Grid): number {
   let n = 0;
   for (const row of grid) for (const cell of row) if (cell && cell.kind === 'tile') n++;
@@ -361,7 +367,7 @@ export function xpForClear(n: number): number {
 
 /** XP nécessaire pour passer du niveau `level` au suivant. */
 export function xpNeeded(level: number): number {
-  return 20 + level * 10; // réglé le 29/12 : l'ancienne courbe (8+6L) faisait monter trop vite.
+  return 100 + level * 50; // Ralenti : L1 = 150 XP, L2 = 200 XP...
 }
 
 /**
@@ -377,8 +383,6 @@ export function scoreForClear(removed: number, stones: number, golds: number, ch
 
 /** Effets des pouvoirs choisis au draft ; `freshMods()` = aucune modification. */
 export interface Mods {
-  /** Secondes ajoutées à chaque vague (Stretch). */
-  waveBonus: number;
   /** Rayon d'explosion autour du tap (Bomb) ; 0 = off. */
   bombRadius: number;
   /** Rayon (Manhattan) de recoloriage des voisines (Paint) ; 0 = off. */
@@ -401,13 +405,13 @@ export interface Mods {
 
 export function freshMods(): Mods {
   return {
-    waveBonus: 0, bombRadius: 0, paintRadius: 0, comboBonus: 0,
+    bombRadius: 0, paintRadius: 0, comboBonus: 0,
     xpMult: 1, scoreMult: 1, cross: 0, shields: 0, goldChance: 0, dynamite: 0,
   };
 }
 
 export type UpgradeId =
-  | 'stretch' | 'bomb' | 'paint' | 'combo' | 'study'
+  | 'bomb' | 'paint' | 'combo' | 'study'
   | 'treasure' | 'cross' | 'shield' | 'gold' | 'dynamite';
 
 export interface UpgradeDef {
@@ -420,7 +424,6 @@ export interface UpgradeDef {
 
 /** Les 10 pouvoirs (texte EN — in-game). */
 export const UPGRADES: readonly UpgradeDef[] = [
-  { id: 'stretch', name: 'STRETCH', desc: '+2s per wave', max: 3 },
   { id: 'bomb', name: 'BOMB', desc: 'Clears explode 3x3 around tap', max: 1 },
   { id: 'paint', name: 'PAINT', desc: 'Repaints neighbors of the group', max: 2 },
   { id: 'combo', name: 'COMBO', desc: '+1.5s combo window', max: 3 },
@@ -440,7 +443,6 @@ export function freshOwned(): Record<UpgradeId, number> {
 /** Applique un pouvoir : incrémente le champ correspondant de `mods` (mute). */
 export function applyUpgrade(mods: Mods, id: UpgradeId): void {
   switch (id) {
-    case 'stretch': mods.waveBonus += 2; break;
     case 'bomb': mods.bombRadius += 1; break;
     case 'paint': mods.paintRadius += 1; break;
     case 'combo': mods.comboBonus += 1.5; break;

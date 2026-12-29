@@ -3,7 +3,7 @@ import { SCENES } from './scenes';
 import { fadeTo } from './transitions';
 import { FONT_FAMILY } from './font';
 import { PALETTE, OUTLINE, TEXT, TEXT_DIM, css } from './palette';
-import { COLS, ROWS, WAVE_SECONDS, newGrid, findGroup, MIN_GROUP, resolveTap, slamRow, slamRowsForLevel, countClearable, hasMoves, shuffleGrid, RUSH_THRESHOLD, BOARD_CLEAR_BONUS, xpForClear, xpNeeded, scoreForClear, freshMods, freshOwned, applyUpgrade, draft, UPGRADES, type Grid, type Cell, type TapResult, type Mods, type UpgradeId } from './logic';
+import { COLS, ROWS, WAVE_SECONDS, newGrid, findGroup, MIN_GROUP, resolveTap, slamRow, slamRowsForLevel, stackHeight, countClearable, hasMoves, shuffleGrid, xpForClear, xpNeeded, scoreForClear, freshMods, freshOwned, applyUpgrade, draft, UPGRADES, type Grid, type Cell, type TapResult, type Mods, type UpgradeId } from './logic';
 import { TILE, BOARD_X, BOARD_Y, cellPos, tileKey, loadTextures } from './board';
 
 type TileImg = Phaser.GameObjects.Image;
@@ -41,7 +41,13 @@ export class GameScene extends Phaser.Scene {
   private draftOpen = false;
   private draftObjects: Phaser.GameObjects.GameObject[] = [];
   private rushPending = false;
+  private firstSlamDone = false;
+  private rushLine!: Phaser.GameObjects.Rectangle;
+  private dangerZone!: Phaser.GameObjects.Rectangle;
+  private rushArrow!: Phaser.GameObjects.Graphics;
   private powerBar: Phaser.GameObjects.GameObject[] = [];
+
+
   private hint: Phaser.GameObjects.Text | null = null;
 
   // Preview au survol (desktop) : contour des tuiles qui seront détruites au clic (tir à blanc de resolveTap).
@@ -79,9 +85,10 @@ export class GameScene extends Phaser.Scene {
     this.draftOpen = false;
     this.draftObjects = [];
     this.rushPending = false;
+    this.firstSlamDone = false;
     this.powerBar = [];
     this.hint = null;
-    this.waveTime = this.waveDuration();
+    this.waveTime = WAVE_SECONDS;
 
     // [test] Hook de régression smoke : expose la scène (checkSync/tapRandomGroup). Inoffensif en prod.
     (window as unknown as { __scene?: GameScene }).__scene = this;
@@ -127,7 +134,15 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointermove', this.onHover, this);
     this.input.on('pointerdown', this.onTap, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupInput, this);
+
+    // Ligne et zone RUSH : indicateur de survie dynamique.
+    this.dangerZone = this.add.rectangle(0, 0, 0, 0, PALETTE.rust).setAlpha(0.12).setDepth(7);
+    this.rushLine = this.add.rectangle(0, 0, 0, 4, PALETTE.rust).setDepth(8);
+    this.rushArrow = this.add.graphics().setDepth(8);
+    this.refreshRushLine();
   }
+
+
 
   private cleanupInput(): void {
     this.input.off('pointerdown', this.onTap, this);
@@ -155,7 +170,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.waveTime <= 0 && !this.slamming && !this.locked) this.slam(); // pas de slam pendant un clear (gy des images périmé → désync) ; la vague attend la fin de la résolution
 
-    // Anti-temps-mort : plateau quasi vide → la vague monte d'elle-même, sans tap requis.
+    // Anti-temps-mort : pile sous la ligne rouge → la vague monte d'elle-même, sans tap requis.
     this.maybeRush();
   }
 
@@ -369,7 +384,9 @@ export class GameScene extends Phaser.Scene {
     if (ups > 0) {
       this.pendingLevels += ups;
       this.sound.play('levelup');
+      this.refreshRushLine();
       this.openDraft();
+
     }
   }
 
@@ -377,13 +394,6 @@ export class GameScene extends Phaser.Scene {
 
   private comboWindowMs(): number {
     return (COMBO_WINDOW_S + this.mods.comboBonus) * 1000;
-  }
-
-  private waveDuration(): number {
-    // Les 10 s sont LE rituel du jeu (thème) : la vague revient toujours à ~10 s.
-    // La pression monte via la TAILLE des rangées (slamRowsForLevel), pas la vitesse.
-    // Seul le draft (waveBonus) peut encore ajuster ce rythme ; plancher 4 s par sécurité.
-    return Math.max(4, WAVE_SECONDS + this.mods.waveBonus);
   }
 
   /** Overlay de draft : 3 cartes, timer gelé ; un tap applique le pouvoir. */
@@ -443,7 +453,7 @@ export class GameScene extends Phaser.Scene {
       // Mini-grace à la reprise : pas de slam immédiat.
       this.waveTime = Math.max(this.waveTime, 1.5);
       this.ensureMoves(); // un clear level-up avait bloqué le check (draftOpen) → on le relance
-      this.maybeRush(); // plateau vide → la RUSH prend le relais (écrase la grace)
+      this.maybeRush(); // pile basse → la RUSH prend le relais (écrase la grace)
     }
   }
 
@@ -489,18 +499,34 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * Plateau presque vide → bonus BOARD CLEAR + vague immédiate.
-   * Plus de temps mort : clear vite = slams rapides = plateau sous pression.
-   */
+  /** Place zone/ligne/flèche de RUSH : la pile doit descendre sous la ligne pour trigger le slam anticipé. */
+  private refreshRushLine(): void {
+    const quota = slamRowsForLevel(this.level);
+    const lineY = BOARD_Y + quota * TILE;
+    
+    // Zone de danger : recouvre tout ce qui est AU-DESSUS de la ligne cible.
+    this.dangerZone.setPosition(BOARD_X + (COLS * TILE) / 2, BOARD_Y + (quota * TILE) / 2);
+    this.dangerZone.setSize(COLS * TILE, quota * TILE);
+    
+    // La ligne elle-même.
+    this.rushLine.setPosition(BOARD_X + (COLS * TILE) / 2, lineY);
+    this.rushLine.setSize(COLS * TILE, 4);
+    
+    // Flèche indicatrice sur le côté gauche.
+    this.rushArrow.clear();
+    this.rushArrow.fillStyle(PALETTE.rust, 1);
+    this.rushArrow.fillTriangle(BOARD_X - 10, lineY - 8, BOARD_X - 10, lineY + 8, BOARD_X, lineY);
+  }
+
+
   private maybeRush(): void {
+    // Pas de RUSH avant la 1re vague naturelle : au spawn la pile (5 rangées) est déjà sous le seuil L1 (6) → elle partirait en 0,7 s sans tap du joueur.
+    if (!this.firstSlamDone) return;
     if (this.dead || this.draftOpen || this.slamming || this.rushPending) return;
-    if (countClearable(this.grid) > RUSH_THRESHOLD) return;
+    // Le RUSH se déclenche si la pile est assez basse pour survivre au slam du niveau actuel.
+    if (stackHeight(this.grid) > ROWS - slamRowsForLevel(this.level)) return;
     this.rushPending = true;
-    this.score += BOARD_CLEAR_BONUS;
-    this.scoreText.setText(`SCORE ${this.score}`);
-    this.flashMessage(`BOARD CLEAR +${BOARD_CLEAR_BONUS}`, PALETTE.sand);
-    this.waveTime = 0.7; // le compte à rebours affiche « 1 », puis slam() reprend la main (timer reseté à la fin)
+    this.waveTime = 0.7; // anticipation immédiate
   }
 
   /** Plus aucun coup possible → permutation des couleurs sur place (fin du temps mort). */
@@ -523,7 +549,8 @@ export class GameScene extends Phaser.Scene {
   private slam(): void {
     // Tous les slams (vague OU RUSH anticipée) grossissent avec le niveau. Exception : la RUSH
     // (plateau ≤ 10 tuiles) est plafonnée à 3 lignes — le +500 reward ne doit pas être un enterrement immédiat.
-    const rows = this.rushPending ? Math.min(slamRowsForLevel(this.level), 3) : slamRowsForLevel(this.level);
+    const rows = slamRowsForLevel(this.level);
+
     const { overflow, shieldUsed } = slamRow(this.grid, Math.random, this.mods, rows);
     this.slamming = true;
     this.clearHover(); // la grille a bougé : un contour périmé mentirait
@@ -576,10 +603,12 @@ export class GameScene extends Phaser.Scene {
         this.die();
       } else {
         // Grace : un gros slam (≥ 5 lignes) offre +5 s pour déblayer — le rythme 10 s reste partout ailleurs.
-        this.waveTime = this.waveDuration() + (rows >= 5 ? 5 : 0);
+        this.waveTime = WAVE_SECONDS + (rows >= 5 ? 5 : 0);
         this.lastSecond = -1;
         this.slamming = false;
         this.rushPending = false;
+        this.firstSlamDone = true;
+        this.refreshRushLine();
         this.ensureMoves(); // l'auto-RUSH (plateau ≤ seuil) est géré par update(), pas ici
       }
     });

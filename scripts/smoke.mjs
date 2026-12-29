@@ -75,6 +75,17 @@ await new Promise((r) => setTimeout(r, 900)); // animation du slam
 const waveIssues = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
 if (waveIssues.length) syncIssues.push('vague: ' + waveIssues.join(', '));
 
+// Le RUSH (pile basse) peut enchaîner les slams : attendre un plateau stable avant le test hover.
+for (let i = 0; i < 15; i++) {
+  const busy = await page.evaluate(() => {
+    const s = window.__scene;
+    if (s && s.draftOpen) { s.pendingLevels = 1; s.pickUpgrade('combo'); }
+    return Boolean(s && (s.slamming || s.rushPending || s.locked));
+  });
+  if (!busy) break;
+  await new Promise((r) => setTimeout(r, 200));
+}
+
 // Regression hover (desktop) : le tir à blanc de resolveTap doit surligner ≥ 3 tuiles sur une cellule valide.
 const hoverN = await page.evaluate(() => {
   const s = window.__scene;
