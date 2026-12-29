@@ -677,8 +677,8 @@ export class GameScene extends Phaser.Scene {
       if (overflow) {
         this.die();
       } else {
-        // Grace : un gros slam (≥ 5 lignes) offre +5 s pour déblayer — le rythme 10 s reste partout ailleurs.
-        this.waveTime = WAVE_SECONDS + (rows >= 5 ? 5 : 0);
+        // Thème de la jam : le chrono reste 10 s, quoi qu'il arrive (pas de grace même après un gros slam).
+        this.waveTime = WAVE_SECONDS;
         this.lastSecond = -1;
         this.slamming = false;
         this.rushPending = false;
