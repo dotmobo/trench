@@ -1,0 +1,34 @@
+import Phaser from 'phaser';
+import { SCENES } from './scenes';
+import { fadeTo } from './transitions';
+import { FONT_FAMILY } from './font';
+import { TEXT, TEXT_DIM, css } from './palette';
+
+/** Données reçues via scene.start (frontière : on valide ce qu'on affiche). */
+interface GameOverData {
+  readonly score: number;
+}
+
+export class GameOverScene extends Phaser.Scene {
+  constructor() { super(SCENES.gameOver); }
+
+  create(data: Partial<GameOverData>): void {
+    const { width: W, height: H } = this.scale;
+    const score = typeof data.score === 'number' && Number.isFinite(data.score) ? data.score : 0;
+
+    this.add.text(W / 2, H / 2 - 120, 'GAME OVER', {
+      fontFamily: FONT_FAMILY, fontSize: '48px', color: css(TEXT),
+    }).setOrigin(0.5);
+
+    this.add.text(W / 2, H / 2, `SCORE : ${score}`, {
+      fontFamily: FONT_FAMILY, fontSize: '32px', color: css(TEXT_DIM),
+    }).setOrigin(0.5);
+
+    const retry = this.add.text(W / 2, H / 2 + 140, 'TAP TO RETRY', {
+      fontFamily: FONT_FAMILY, fontSize: '32px', color: css(TEXT_DIM),
+    }).setOrigin(0.5);
+    this.tweens.add({ targets: retry, alpha: 0.2, duration: 600, yoyo: true, repeat: -1 });
+
+    this.input.once('pointerdown', () => fadeTo(this, SCENES.game));
+  }
+}
