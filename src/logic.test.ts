@@ -551,14 +551,19 @@ describe('shuffleGrid', () => {
 });
 
 describe('slamRowsForLevel', () => {
-  it('min 2 rangées (dense), 3 à L6-8, 4 à L9+ (plafonné)', () => {
+  it('2 à L1-3, 3 à L4-7, 4 à L8-11, 5 à L12-15, 6 à L16-19, 7 à L20+ (plafond)', () => {
     expect(slamRowsForLevel(1)).toBe(2);
-    expect(slamRowsForLevel(2)).toBe(2);
-    expect(slamRowsForLevel(5)).toBe(2);
-    expect(slamRowsForLevel(6)).toBe(3);
-    expect(slamRowsForLevel(8)).toBe(3);
-    expect(slamRowsForLevel(9)).toBe(4);
-    expect(slamRowsForLevel(20)).toBe(4);
+    expect(slamRowsForLevel(3)).toBe(2);
+    expect(slamRowsForLevel(4)).toBe(3);
+    expect(slamRowsForLevel(7)).toBe(3);
+    expect(slamRowsForLevel(8)).toBe(4);
+    expect(slamRowsForLevel(11)).toBe(4);
+    expect(slamRowsForLevel(12)).toBe(5);
+    expect(slamRowsForLevel(15)).toBe(5);
+    expect(slamRowsForLevel(16)).toBe(6);
+    expect(slamRowsForLevel(19)).toBe(6);
+    expect(slamRowsForLevel(20)).toBe(7);
+    expect(slamRowsForLevel(30)).toBe(7); // plafond à 7
   });
 });
 

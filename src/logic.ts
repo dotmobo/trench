@@ -323,9 +323,10 @@ export function resolveTap(grid: Grid, x: number, y: number, mods: Mods = freshM
  * Bouclier : si overflow et `mods.shields > 0` → le bouclier est consommé, les 2 rangées
  * du haut sont vidées et `shieldUsed: true` (le run continue au lieu de mourir).
  */
-/** Rangées ajoutées par slam selon le niveau : min 2 (dense, anti-temps-mort) → 4 (L9+, plafond). */
+/** Rangées ajoutées par slam selon le niveau : 2 (L1-3) → 7 (L20+, plafond). Le palier max arrive
+ *  quand le joueur a pris toutes les améliorations (~20 drafts) : le mur final exige le build complet. */
 export function slamRowsForLevel(level: number): number {
-  return Math.max(2, Math.min(4, 1 + Math.floor(level / 3)));
+  return Math.min(7, 2 + Math.floor(level / 4));
 }
 
 export function slamRow(grid: Grid, rng: Rng, mods?: Mods, rows: number = 1): { overflow: boolean; shieldUsed: boolean } {
