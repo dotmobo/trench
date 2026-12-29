@@ -6,6 +6,7 @@ import {
   findGroup,
   applyGravity,
   resolveTap,
+  slamRow,
   type Grid,
   type Cell,
   type Rng,
@@ -73,7 +74,6 @@ describe('newGrid', () => {
 
 describe('findGroup', () => {
   it('retourne tout un groupe en L', () => {
-    // 3 rangées en bas : (0,5),(0,6) verticaux + (0,7),(1,7) horizontal.
     const grid = gridFrom(['0.....', '0.....', '00....']);
     expect(keys(findGroup(grid, 0, 7))).toEqual(['0,5', '0,6', '0,7', '1,7']);
   });
@@ -84,7 +84,6 @@ describe('findGroup', () => {
   });
 
   it("n'inclut jamais une pierre ou une mine", () => {
-    // (0,7)=0 et (2,7)=0 séparés par une pierre en (1,7).
     const grid = gridFrom(['0S0...']);
     expect(findGroup(grid, 0, 7)).toEqual([[0, 7]]);
   });
@@ -101,11 +100,11 @@ describe('findGroup', () => {
 describe('applyGravity', () => {
   it('fait tomber les tuiles en bas en gardant l’ordre', () => {
     const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
-    grid[0][0] = t(1); // haut
-    grid[2][0] = t(2); // milieu
+    grid[0][0] = t(1);
+    grid[2][0] = t(2);
     applyGravity(grid);
-    expect(grid[7][0]?.color).toBe(2); // le plus bas reste en bas
-    expect(grid[6][0]?.color).toBe(1); // l'autre juste au-dessus
+    expect(grid[7][0]?.color).toBe(2);
+    expect(grid[6][0]?.color).toBe(1);
     expect(grid[5][0]).toBeNull();
   });
 
@@ -122,12 +121,10 @@ describe('applyGravity', () => {
 
 describe('resolveTap', () => {
   it('retire un groupe ≥2 et fait tomber les tuiles au-dessus', () => {
-    // Colonne 0 : couleur 2 en haut, deux 0 en dessous (groupe de 2 exactement).
     const grid = gridFrom(['2.....', '0.....', '0.....']);
-    const res = resolveTap(grid, 0, 7); // tap le groupe de 0
+    const res = resolveTap(grid, 0, 7);
     expect(res).not.toBeNull();
     expect(res!.removed.length).toBe(2);
-    // Les deux 0 partis → le 2 tombe en bas.
     expect(grid[7][0]?.color).toBe(2);
     expect(grid[6][0]).toBeNull();
     expect(grid[5][0]).toBeNull();
@@ -138,5 +135,28 @@ describe('resolveTap', () => {
     const before = JSON.stringify(grid);
     expect(resolveTap(grid, 0, 7)).toBeNull();
     expect(JSON.stringify(grid)).toBe(before);
+  });
+});
+
+// --- slamRow (vague de 10 s) ---
+
+describe('slamRow', () => {
+  it('pousse les rangées vers le haut et ajoute une rangée pleine en bas', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    grid[1][0] = t(3);
+    slamRow(grid, seededRng(7));
+    expect(grid[0][0]?.color).toBe(3); // ancienne rangée 1 → rangée 0
+    for (let x = 0; x < COLS; x++) expect(grid[ROWS - 1][x]).not.toBeNull();
+  });
+
+  it('overflow=false si la rangée du haut est vide', () => {
+    const grid = gridFrom(['0.....']);
+    expect(slamRow(grid, seededRng(1)).overflow).toBe(false);
+  });
+
+  it('overflow=true si la rangée du haut est occupée', () => {
+    const grid: Grid = Array.from({ length: ROWS }, () => Array<Cell | null>(COLS).fill(null));
+    grid[0][2] = t(1);
+    expect(slamRow(grid, seededRng(1)).overflow).toBe(true);
   });
 });

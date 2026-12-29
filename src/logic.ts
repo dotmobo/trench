@@ -1,5 +1,6 @@
 // Logique pure du jeu « 10-Second Depths » — aucun import Phaser (testable avec vitest).
-// Point 1 : modèle de données + cœur tap-clear + gravité. (stone/mine : point 4 ; score/XP : point 3 ; mods : point 5.)
+// Point 1 : modèle + cœur tap-clear + gravité. Point 2 : vague de 10 s (slamRow).
+// (stone/mine : point 4 ; score/XP : point 3 ; mods : point 5.)
 
 import { PALETTE } from './palette';
 
@@ -19,6 +20,9 @@ export const TILE_COLORS: readonly number[] = [
 
 /** Score maximum atteignable. */
 export const MAX_SCORE = 999_999;
+
+/** Durée d'une vague (secondes) — le thème central du jeu. */
+export const WAVE_SECONDS = 10;
 
 // --- Modèle ---
 
@@ -132,4 +136,18 @@ export function resolveTap(grid: Grid, x: number, y: number): TapResult | null {
   for (const [cx, cy] of group) grid[cy][cx] = null;
   applyGravity(grid);
   return { removed: group };
+}
+
+// --- Vague de 10 secondes ---
+
+/**
+ * Une rangée slampe en bas : toute la grille est poussée d'une rangée vers le haut,
+ * puis une nouvelle rangée pleine est ajoutée en bas.
+ * Renvoie `overflow: true` si la rangée du haut était occupée (débordement → mort).
+ */
+export function slamRow(grid: Grid, rng: Rng): { overflow: boolean } {
+  const overflow = grid[0].some((c) => c !== null);
+  for (let y = 0; y < ROWS - 1; y++) grid[y] = grid[y + 1];
+  grid[ROWS - 1] = Array.from({ length: COLS }, () => colorTile(rng));
+  return { overflow };
 }

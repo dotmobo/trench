@@ -48,33 +48,33 @@
 
 ---
 
-## Point 2 — La vague de 10 secondes ⬜
+## Point 2 — La vague de 10 secondes ✅
 
 **But :** gros compte à rebours 10→0 ; une rangée slampe en bas toutes les 10 s ; débordement en haut → mort → game over.
 
 **Fichiers :** `logic.ts`, `logic.test.ts`, `game.ts`, `gameover.ts` (existe déjà).
 
 **Logique pure :**
-- [ ] `WAVE_SECONDS = 10`.
-- [ ] `slamRow(grid, rng): { overflow: boolean }` — détecte l'overflow (une cellule présente dans `grid[0]`), pousse toutes les rangées d'une vers le haut (`grid[y] = grid[y+1]`), ajoute une rangée aléatoire pleine en bas (`grid[ROWS-1]`) ; mute la grille ; renvoie `overflow`.
+- [x] `WAVE_SECONDS = 10`.
+- [x] `slamRow(grid, rng): { overflow: boolean }` — détecte l'overflow (une cellule présente dans `grid[0]`), pousse toutes les rangées d'une vers le haut (`grid[y] = grid[y+1]`), ajoute une rangée aléatoire pleine en bas (`grid[ROWS-1]`) ; mute la grille ; renvoie `overflow`.
 
 **Tests unitaires :**
-- [ ] `slamRow` : les rangées montent (ancienne rangée 1 → rangée 0), nouvelle rangée pleine en bas.
-- [ ] `slamRow` : `overflow=false` si rangée du haut vide ; `overflow=true` si une cellule y est.
-- [ ] `slamRow` plateau plein → `overflow=true`.
+- [x] `slamRow` : les rangées montent (ancienne rangée 1 → rangée 0), nouvelle rangée pleine en bas.
+- [x] `slamRow` : `overflow=false` si rangée du haut vide ; `overflow=true` si une cellule y est.
+- [x] `slamRow` plateau plein → `overflow=true`.
 
 **Rendu :**
-- [ ] Countdown (grand texte, centre haut), tick chaque seconde ; pulsation au changement d'entier ; passe en rouge/rust ≤ 3 s.
-- [ ] `update(time, delta)` : décrément `waveTime` si non-pausé/non-mort ; à ≤ 0 → `slamRow` + animation.
-- [ ] Animation slam : les images de tuiles montent d'une rangée (tween), la nouvelle rangée du bas glisse depuis sous l'écran ; shake caméra (~150 ms).
-- [ ] Sur overflow : mort → shake + `fadeTo(gameOver, { score })` *(le bouclier arrive au point 5)*.
-- [ ] Reset `waveTime = WAVE_SECONDS` après chaque slam.
+- [x] Countdown (grand texte, centre haut), tick chaque seconde ; pulsation au changement d'entier ; passe en rouge/rust ≤ 3 s.
+- [x] `update(time, delta)` : décrément `waveTime` si non-pausé/non-mort ; à ≤ 0 → `slamRow` + animation.
+- [x] Animation slam : les images de tuiles montent d'une rangée (tween), la nouvelle rangée du bas glisse depuis sous l'écran ; shake caméra (~150 ms).
+- [x] Sur overflow : mort → shake + `fadeTo(gameOver, { score })` *(le bouclier arrive au point 5)*.
+- [x] Reset `waveTime = WAVE_SECONDS` après chaque slam.
 
 **Test humain :**
-- [ ] Le countdown est visible et décompte ; une rangée arrive en bas toutes les 10 s.
-- [ ] Le plateau monte d'une rangée à chaque slam ; la nouvelle rangée entre en bas.
-- [ ] Je laisse le plateau se remplir → overflow → écran GAME OVER → TAP TO RETRY relance un run neuf.
-- [ ] Le countdown devient rouge dans les 3 dernières secondes.
+- [x] Le countdown est visible et décompte ; une rangée arrive en bas toutes les 10 s.
+- [x] Le plateau monte d'une rangée à chaque slam ; la nouvelle rangée entre en bas.
+- [x] Je laisse le plateau se remplir → overflow → écran GAME OVER → TAP TO RETRY relance un run neuf.
+- [x] Le countdown devient rouge dans les 3 dernières secondes.
 
 **Commit :** `feat(core): 10s wave + slam + death`
 
