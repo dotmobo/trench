@@ -75,6 +75,19 @@ await new Promise((r) => setTimeout(r, 900)); // animation du slam
 const waveIssues = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
 if (waveIssues.length) syncIssues.push('vague: ' + waveIssues.join(', '));
 
+// Regression hover (desktop) : le tir à blanc de resolveTap doit surligner ≥ 3 tuiles sur une cellule valide.
+const hoverN = await page.evaluate(() => {
+  const s = window.__scene;
+  let best = 0;
+  for (const t of s.tiles) {
+    s.onHover({ worldX: t.x, worldY: t.y });
+    if (s.hoverN > best) best = s.hoverN;
+    if (best >= 3) break;
+  }
+  return best;
+});
+if (hoverN < 3) syncIssues.push('hover preview: aucune surbrillance (' + hoverN + ')');
+
 // Regression : upgrades tous maxés -> un level-up ne doit pas laisser l'overlay "LEVEL UP !" à l'écran
 await page.evaluate(() => {
   const s = window.__scene;

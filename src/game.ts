@@ -44,6 +44,11 @@ export class GameScene extends Phaser.Scene {
   private powerBar: Phaser.GameObjects.GameObject[] = [];
   private hint: Phaser.GameObjects.Text | null = null;
 
+  // Preview au survol (desktop) : contour des tuiles qui seront détruites au clic (tir à blanc de resolveTap).
+  private hoverKey = -1;
+  private hoverN = 0; // [test] nb de tuiles surlignées, lu par le smoke
+  private hoverGfx!: Phaser.GameObjects.Graphics;
+
   preload(): void {
     loadTextures(this);
     for (const u of UPGRADES) {
@@ -118,12 +123,15 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5).setVisible(false);
     this.refreshPowerBar();
 
+    this.hoverGfx = this.add.graphics().setDepth(8); // au-dessus des tuiles, sous les popups +score (10)
+    this.input.on('pointermove', this.onHover, this);
     this.input.on('pointerdown', this.onTap, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupInput, this);
   }
 
   private cleanupInput(): void {
     this.input.off('pointerdown', this.onTap, this);
+    this.input.off('pointermove', this.onHover, this);
   }
 
   update(_time: number, delta: number): void {
@@ -184,12 +192,40 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Résout un tap en (x,y) : clear (ou wobble) + visuals + score. Extrait de onTap pour être pilotable par les tests. */
+  /** Preview au survol (desktop) : resolveTap est pur → tir à blanc sans toucher à la grille.
+   *  Les pouvoirs (bomb/cross/dynamite/mines) sont inclus automatiquement : le contour = ce qui sera détruit. */
+  private onHover(pointer: Phaser.Input.Pointer): void {
+    const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
+    const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
+    const key = x < 0 || x >= COLS || y < 0 || y >= ROWS ? -1 : y * COLS + x;
+    if (key === this.hoverKey) return; // recalcul seulement au changement de cellule
+    this.clearHover();
+    this.hoverKey = key;
+    if (key < 0 || this.dead || this.draftOpen || this.locked || this.slamming) return;
+    const res = resolveTap(this.grid, x, y, this.mods);
+    this.hoverN = res ? res.removed.length : 0;
+    if (!res) return;
+    this.hoverGfx.lineStyle(4, PALETTE.frost, 0.95);
+    for (const [tx, ty] of res.removed) {
+      const p = cellPos(tx, ty);
+      this.hoverGfx.strokeRect(p.x - TILE / 2 + 4, p.y - TILE / 2 + 4, TILE - 8, TILE - 8);
+    }
+  }
+
+  private clearHover(): void {
+    this.hoverGfx.clear();
+    this.hoverKey = -1;
+    this.hoverN = 0;
+  }
+
   private resolveAt(x: number, y: number): void {
     const res = resolveTap(this.grid, x, y, this.mods);
     if (!res) {
       this.wobbleTile(x, y); // tap invalide : la tuile tremble au lieu du silence
+      this.ensureMoves(); // plateau bloqué + tap qui ne fait rien → shuffle ici, sans attendre la vague
       return;
     }
+    this.clearHover(); // la grille va changer : un contour périmé mentirait
     if (this.hint) {
       this.tweens.killTweensOf(this.hint);
       this.hint.destroy();
@@ -405,6 +441,7 @@ export class GameScene extends Phaser.Scene {
       this.draftOpen = false;
       // Mini-grace à la reprise : pas de slam immédiat.
       this.waveTime = Math.max(this.waveTime, 1.5);
+      this.ensureMoves(); // un clear level-up avait bloqué le check (draftOpen) → on le relance
       this.maybeRush(); // plateau vide → la RUSH prend le relais (écrase la grace)
     }
   }
@@ -470,6 +507,7 @@ export class GameScene extends Phaser.Scene {
     if (this.dead || this.draftOpen || this.rushPending) return;
     if (countClearable(this.grid) === 0 || hasMoves(this.grid)) return;
     shuffleGrid(this.grid, Math.random);
+    this.clearHover(); // les couleurs ont changé sous le curseur : la preview doit se recalculer
     for (const t of this.tiles) {
       const gx = t.getData('gx') as number;
       const gy = t.getData('gy') as number;
@@ -482,11 +520,12 @@ export class GameScene extends Phaser.Scene {
   // --- Vague de 10 s (point 2) ---
 
   private slam(): void {
-    // Tous les slams (vague OU RUSH anticipée) grossissent avec le niveau : la RUSH
-    // n'est pas un événement à part, c'est la même vague — juste plus tôt.
-    const rows = slamRowsForLevel(this.level);
+    // Tous les slams (vague OU RUSH anticipée) grossissent avec le niveau. Exception : la RUSH
+    // (plateau ≤ 10 tuiles) est plafonnée à 3 lignes — le +500 reward ne doit pas être un enterrement immédiat.
+    const rows = this.rushPending ? Math.min(slamRowsForLevel(this.level), 3) : slamRowsForLevel(this.level);
     const { overflow, shieldUsed } = slamRow(this.grid, Math.random, this.mods, rows);
     this.slamming = true;
+    this.clearHover(); // la grille a bougé : un contour périmé mentirait
     this.sound.play('slam');
 
     if (shieldUsed) {
@@ -535,7 +574,8 @@ export class GameScene extends Phaser.Scene {
       if (overflow) {
         this.die();
       } else {
-        this.waveTime = this.waveDuration();
+        // Grace : un gros slam (≥ 5 lignes) offre +5 s pour déblayer — le rythme 10 s reste partout ailleurs.
+        this.waveTime = this.waveDuration() + (rows >= 5 ? 5 : 0);
         this.lastSecond = -1;
         this.slamming = false;
         this.rushPending = false;
