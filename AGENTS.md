@@ -9,7 +9,7 @@
 ## Critical Gotchas
 - **Grid Mutation**: `resolveTap` and `applyGravity` mutate the grid. For previews/dry-runs (like hover), you **must** deep-clone the grid first.
 - **Slam/Overflow**: Death occurs if the top row (`grid[0]`) is occupied during a slam. Shields consume a charge to clear the top 2 rows and prevent death.
-- **Desync**: To prevent texture/position drift, `dropVisual` and `slam` must strictly synchronize the Phaser Image positions with the `grid` state. Use `checkSync()` hook in smoke tests to verify.
+- **Desync**: To prevent texture/position drift, `dropVisual` and `slam` must strictly synchronize the Phaser Image positions with the `grid` state. Tiles pushed off-board (`ny < 0`) are destroyed and removed from `this.tiles` — a ghost inflates the column count and `dropVisual` reads `grid[-1]` (crash in the death window). Use `checkSync()` hook in smoke tests to verify.
 
 ## Developer Commands
 - **Test**: `npm test` (Runs Vitest suite).

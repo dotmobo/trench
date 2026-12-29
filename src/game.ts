@@ -200,7 +200,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onTap(pointer: Phaser.Input.Pointer): void {
-    if (this.locked || this.dead || this.draftOpen) return;
+    if (this.locked || this.dead || this.draftOpen || this.slamming) return; // slamming inclus (cf onHover) : un tap dans la fenêtre de mort crashait dropVisual (tuiles hors plateau)
     const x = Math.floor((pointer.worldX - BOARD_X) / TILE);
     const y = Math.floor((pointer.worldY - BOARD_Y) / TILE);
     if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
@@ -568,16 +568,15 @@ export class GameScene extends Phaser.Scene {
       const gx = tile.getData('gx') as number;
       const gy = tile.getData('gy') as number;
       const ny = gy - rows;
-      if (shieldUsed && ny <= 1) {
+      if ((shieldUsed && ny <= 1) || ny < 0) {
+        // Bouclier : les 2 rangées du haut sautent ; ny<0 (poussée hors plateau) : détruite — un fantôme
+        // gonfle le compteur de colonne et le prochain dropVisual lirait grid[-1] (crash à la mort).
         this.tiles = this.tiles.filter((t) => t !== tile);
         tile.destroy();
         continue;
       }
       tile.setData('gy', ny);
-      if (ny >= 0) {
-        this.tweens.add({ targets: tile, y: cellPos(gx, ny).y, duration: 200, ease: 'Cubic.easeOut' });
-      }
-      // ny < 0 : poussée hors plateau (overflow) → mort juste après.
+      this.tweens.add({ targets: tile, y: cellPos(gx, ny).y, duration: 200, ease: 'Cubic.easeOut' });
     }
 
     // Les nouvelles rangées glissent depuis sous l'écran, décalées les unes des autres.

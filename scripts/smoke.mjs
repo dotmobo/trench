@@ -70,10 +70,8 @@ await page.evaluate(() => {
   if (s && s.draftOpen) { s.pendingLevels = 1; s.pickUpgrade('combo'); }
 });
 await new Promise((r) => setTimeout(r, 300)); // déverrouillage de pickUpgrade (100 ms)
-await page.evaluate(() => window.__scene && window.__scene.forceWave());
-await new Promise((r) => setTimeout(r, 900)); // animation du slam
-const waveIssues = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
-if (waveIssues.length) syncIssues.push('vague: ' + waveIssues.join(', '));
+// (L'ancienne vague forcée ici tuait le run — départ 7 rangées + RUSH : stack ~7 + 2 lignes = overflow.
+//  La sync après slam est couverte par le test « vague fatale » terminal, en fin de script.)
 
 // Le RUSH (pile basse) peut enchaîner les slams : attendre un plateau stable avant le test hover.
 for (let i = 0; i < 15; i++) {
@@ -116,6 +114,35 @@ const stuckOverlay = await page.evaluate(() => {
   return s.draftOpen || s.children.list.some((o) => o.text === 'LEVEL UP !');
 });
 if (stuckOverlay) syncIssues.push('overlay level-up bloque (upgrades maxes)');
+
+// Regression « vague fatale » (crash dropVisual sur tuiles hors plateau) + sync slam :
+// plateau rempli → forceWave → overflow → die(). Un tap pendant le slam ne doit pas crasher,
+// et image≡grille doit tenir après le slam. Test TERMINAL : le run meurt, scène → game over.
+const errBeforeDeath = errors.length;
+const slammed = await page.evaluate(async () => {
+  const s = window.__scene;
+  for (let y = 0; y < s.grid.length; y++) {
+    for (let x = 0; x < s.grid[y].length; x++) {
+      if (!s.grid[y][x]) {
+        const cell = { color: Math.floor(y / 2) % 5, kind: 'tile', gold: false };
+        s.grid[y][x] = cell;
+        s.spawnTile(x, y, cell);
+      }
+    }
+  }
+  s.forceWave();
+  await new Promise((r) => setTimeout(r, 80)); // le slam part à la frame suivante
+  return s.slamming;
+});
+if (!slammed) syncIssues.push('mort: slam pas démarré (test invalide)');
+await page.evaluate(() => { window.__scene.tapRandomGroup(); }); // tap dans la fenêtre de mort
+await new Promise((r) => setTimeout(r, 500)); // die() ~326 ms ; fadeTo gameOver ~776 ms : la scène vit encore pour checkSync
+const deathSync = await page.evaluate(() => (window.__scene ? window.__scene.checkSync() : ['scene absente']));
+if (deathSync.length) syncIssues.push('vague fatale: ' + deathSync.join(', '));
+const died = await page.evaluate(() => Boolean(window.__scene && window.__scene.dead));
+if (!died) syncIssues.push("mort: le run n'est pas mort (test invalide)");
+if (errors.length > errBeforeDeath) syncIssues.push('mort: crash pendant la fenêtre de mort');
+await new Promise((r) => setTimeout(r, 400)); // laisse la transition gameOver se faire
 
 await page.screenshot({ path: 'smoke.png' });
 await browser.close();
