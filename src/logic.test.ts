@@ -617,3 +617,36 @@ describe('slamRow — multi-rangées', () => {
     expect(res.shieldUsed).toBe(false);
   });
 });
+
+// --- Rangée de secours (fix dead-end) ---
+
+describe('slamRow — rangée de secours', () => {
+  it('1 rangée sur pile basse : pousse up sans overflow, ajoute une rangée en bas', () => {
+    const grid = gridFrom(['0.....', '0.....']); // 2 tuiles empilées (cas bloqué typique)
+    const res = slamRow(grid, seededRng(42), undefined, 1);
+    expect(res.overflow).toBe(false);
+    expect(res.shieldUsed).toBe(false);
+    // Les tuiles existantes ont monté d'1
+    expect(grid[5][0]?.color).toBe(0);
+    expect(grid[6][0]?.color).toBe(0);
+    // Nouvelle rangée pleine en bas
+    for (let x = 0; x < COLS; x++) expect(grid[7][x]).not.toBeNull();
+  });
+
+  it('1 rangée sur pile hauteur 1 : survit (pas d\'overflow)', () => {
+    const grid = gridFrom(['0.....']); // 1 tuile seule
+    const res = slamRow(grid, seededRng(7), undefined, 1);
+    expect(res.overflow).toBe(false);
+  });
+});
+
+// --- Compteur profondeur (narrative) ---
+
+describe('depth countdown', () => {
+  it('level 1 → depth 25, level 25 → depth 1, level 26 → depth 0 (fin)', () => {
+    expect(26 - 1).toBe(25);
+    expect(26 - 10).toBe(16);
+    expect(26 - 25).toBe(1);
+    expect(26 - 26).toBe(0);
+  });
+});

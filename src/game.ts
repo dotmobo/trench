@@ -123,7 +123,7 @@ export class GameScene extends Phaser.Scene {
     this.scoreText = this.add.text(30, 40, 'SCORE 0', {
       fontFamily: FONT_FAMILY, fontSize: '36px', color: css(TEXT),
     }).setOrigin(0, 0.5);
-    this.lvText = this.add.text(this.scale.width - 30, 40, 'LV 1', {
+    this.lvText = this.add.text(this.scale.width - 30, 40, 'DEPTH 25', {
       fontFamily: FONT_FAMILY, fontSize: '36px', color: css(TEXT),
     }).setOrigin(1, 0.5);
     this.add.rectangle(this.scale.width / 2, 82, 660, 16, PALETTE.plum).setStrokeStyle(3, OUTLINE);
@@ -435,8 +435,14 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.scoreText.setText(`SCORE ${this.score}`);
-    this.lvText.setText(`LV ${this.level}`);
+    this.lvText.setText(`DEPTH ${26 - this.level}`);
     this.xpFill.setScale(Math.min(this.xp / xpNeeded(this.level), 1), 1);
+
+    // Surface atteinte : fin de partie victorieuse
+    if (this.level >= 26) {
+      this.reachSurface();
+      return;
+    }
 
     if (this.chain >= 2) {
       this.comboText.setText(`COMBO x${this.chain}`).setVisible(true).setScale(1.25);
@@ -617,7 +623,51 @@ export class GameScene extends Phaser.Scene {
       const cell = this.grid[gy][gx];
       if (cell) t.setTexture(tileKey(cell));
     }
-    this.flashMessage('SHUFFLE !', PALETTE.teal);
+    
+    // Si toujours bloqué après shuffle → rangée de secours
+    if (!hasMoves(this.grid)) {
+      this.addRescueRow();
+    } else {
+      this.flashMessage('SHUFFLE !', PALETTE.teal);
+    }
+  }
+
+  /** Rangée de secours : le shuffle n'a pas pu créer de coup valide (multiset trop petit).
+   *  Ajoute 1 rangée sans reset du chrono ni vérification d'overflow — juste un coup de pouce. */
+  private addRescueRow(): void {
+    slamRow(this.grid, Math.random, this.mods, 1);
+    
+    // Sync visuals : pousser les tuiles existantes vers le haut
+    for (const tile of this.tiles) {
+      const gx = tile.getData('gx') as number;
+      const gy = tile.getData('gy') as number;
+      const ny = gy - 1;
+      if (ny < 0) {
+        // Tuile poussée hors plateau : détruire (edge case, rare)
+        this.tiles = this.tiles.filter((t) => t !== tile);
+        tile.destroy();
+        continue;
+      }
+      tile.setData('gy', ny);
+      this.tweens.add({ targets: tile, y: cellPos(gx, ny).y, duration: 200, ease: 'Cubic.easeOut' });
+    }
+    
+    // Ajouter la nouvelle rangée en bas
+    const gy = ROWS - 1;
+    for (let x = 0; x < COLS; x++) {
+      const cell = this.grid[gy][x];
+      if (cell) {
+        const p = cellPos(x, gy);
+        const img = this.add.image(p.x, p.y, tileKey(cell));
+        img.setData('gx', x);
+        img.setData('gy', gy);
+        this.tiles.push(img);
+        this.tweens.add({ targets: img, y: p.y, duration: 200, ease: 'Cubic.easeOut' });
+      }
+    }
+    
+    this.flashMessage('RESCUE', PALETTE.teal);
+    // NE PAS reset waveTime, NE PAS appeler die()
   }
 
   // --- Vague de 10 s (point 2) ---
@@ -695,5 +745,14 @@ export class GameScene extends Phaser.Scene {
     this.sound.play('gameover');
     this.cameras.main.shake(300, 0.012);
     this.time.delayedCall(450, () => fadeTo(this, SCENES.gameOver, { score: this.score }));
+  }
+
+  /** Surface atteinte : fin victorieuse du run. */
+  private reachSurface(): void {
+    this.dead = true;
+    this.locked = true;
+    this.sound.play('levelup'); // son de victoire (réutilise levelup)
+    this.cameras.main.flash(500, 255, 255, 255); // flash blanc
+    this.time.delayedCall(600, () => fadeTo(this, SCENES.gameOver, { score: this.score, victory: true }));
   }
 }

@@ -8,6 +8,7 @@ import { getBest, setBest } from './best';
 /** Données reçues via scene.start (frontière : on valide ce qu'on affiche). */
 interface GameOverData {
   readonly score: number;
+  readonly victory?: boolean;
 }
 
 export class GameOverScene extends Phaser.Scene {
@@ -16,10 +17,11 @@ export class GameOverScene extends Phaser.Scene {
   create(data: Partial<GameOverData>): void {
     const { width: W, height: H } = this.scale;
     const score = typeof data.score === 'number' && Number.isFinite(data.score) ? data.score : 0;
+    const victory = data.victory === true;
     const newBest = setBest(score);
 
-    this.add.text(W / 2, H / 2 - 120, 'GAME OVER', {
-      fontFamily: FONT_FAMILY, fontSize: '48px', color: css(TEXT),
+    this.add.text(W / 2, H / 2 - 120, victory ? 'SURFACE REACHED' : 'GAME OVER', {
+      fontFamily: FONT_FAMILY, fontSize: '48px', color: css(victory ? PALETTE.leaf : TEXT),
     }).setOrigin(0.5);
 
     this.add.text(W / 2, H / 2, `SCORE : ${score}`, {
