@@ -354,6 +354,23 @@ export class GameScene extends Phaser.Scene {
     this.waveTime = 0;
   }
 
+  /** [test] Force un plateau bloqué (2 tuiles de couleurs différentes) pour tester la rangée de secours. */
+  forceStuck(): void {
+    // Vider la grille et les tuiles existantes
+    for (const t of this.tiles) t.destroy();
+    this.tiles = [];
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) this.grid[y][x] = null;
+    
+    // Placer 2 tuiles de couleurs différentes en bas (pas de groupe possible)
+    this.grid[7][0] = { color: 0, kind: 'tile', gold: false };
+    this.grid[7][1] = { color: 1, kind: 'tile', gold: false };
+    this.spawnTile(0, 7, this.grid[7][0]!);
+    this.spawnTile(1, 7, this.grid[7][1]!);
+    
+    // Déclencher la vérification (devrait appeler addRescueRow)
+    this.ensureMoves();
+  }
+
   /** [test] Verifie image ≡ grille (régression désync). Renvoie la liste des problèmes (vide = sync). */
   checkSync(): string[] {
     const issues: string[] = [];
